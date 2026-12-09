@@ -6,6 +6,7 @@ import com.africa.dinthialma_backend.adhesion.dto.DemandeRequests;
 import com.africa.dinthialma_backend.adhesion.dto.InvitationApercuResponse;
 import com.africa.dinthialma_backend.adhesion.dto.InvitationResponse;
 import com.africa.dinthialma_backend.adhesion.service.interfaces.AdhesionService;
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -43,9 +44,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Invitations", description = "Code d'invitation, aperçu public et demandes d'adhésion")
 public class AdhesionController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final AdhesionService adhesionService;
   private final RequestHeaderParser headerParser;
   private final JwtOptionnel jwtOptionnel;
@@ -79,7 +77,11 @@ public class AdhesionController {
         adhesionService.obtenirInvitation(
             headerParser.extractKeycloakId(httpRequest), tontineId, regenerer);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.INVITATION_SUCCESS, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.INVITATION_SUCCESS,
+            r));
   }
 
   @DeleteMapping("/v1/tontines/{tontineId}/invitation")
@@ -93,7 +95,11 @@ public class AdhesionController {
       @PathVariable UUID tontineId, HttpServletRequest httpRequest) throws CustomException {
     adhesionService.revoquerInvitation(headerParser.extractKeycloakId(httpRequest), tontineId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.INVITATION_REVOKED, null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.INVITATION_REVOKED,
+            null));
   }
 
   @GetMapping("/v1/public/invitations/{code}")
@@ -120,8 +126,8 @@ public class AdhesionController {
       @PathVariable String code, HttpServletRequest httpRequest) throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.INVITATION_SUCCESS,
             adhesionService.apercu(code, jwtOptionnel.keycloakId(httpRequest).orElse(null))));
   }
@@ -149,7 +155,12 @@ public class AdhesionController {
     DemandeAdhesionResponse r =
         adhesionService.creerDemande(headerParser.extractKeycloakId(httpRequest), code, request);
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(new CustomResponse(SUCCESS, 201, ResponseMessageConstants.DEMANDE_CREATED, r));
+        .body(
+            new CustomResponse(
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.DEMANDE_CREATED,
+                r));
   }
 
   @GetMapping("/v1/me/gestion/demandes")
@@ -169,8 +180,8 @@ public class AdhesionController {
       throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.DEMANDE_LIST_SUCCESS,
             adhesionService.demandesRecues(
                 headerParser.extractKeycloakId(httpRequest), statut, tontineId, pageable)));
@@ -188,8 +199,8 @@ public class AdhesionController {
       throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.DEMANDE_LIST_SUCCESS,
             adhesionService.mesDemandes(headerParser.extractKeycloakId(httpRequest), pageable)));
   }
@@ -211,8 +222,8 @@ public class AdhesionController {
       throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.DEMANDE_ACCEPTED,
             adhesionService.accepter(
                 headerParser.extractKeycloakId(httpRequest), tontineId, demandeId, request)));
@@ -233,8 +244,8 @@ public class AdhesionController {
       throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.DEMANDE_REFUSED,
             adhesionService.refuser(
                 headerParser.extractKeycloakId(httpRequest), tontineId, demandeId, request)));

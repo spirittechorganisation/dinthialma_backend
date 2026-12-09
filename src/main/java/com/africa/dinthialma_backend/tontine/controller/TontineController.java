@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -70,10 +71,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class TontineController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-  private static final int CREATED = 201;
-
   private final TontineService tontineService;
   private final CalendrierService calendrierService;
   private final EcheanceService echeanceService;
@@ -118,7 +115,10 @@ public class TontineController {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new CustomResponse(
-                SUCCESS, CREATED, ResponseMessageConstants.TONTINE_CREATE_SUCCESS, response));
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.TONTINE_CREATE_SUCCESS,
+                response));
   }
 
   // ─── Simulation du calendrier (B26) ──────────────────────────────────────
@@ -146,8 +146,8 @@ public class TontineController {
       @ParameterObject @Valid SimulationCalendrierRequest request) throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.TONTINE_SIMULATION_SUCCESS,
             calendrierService.simuler(request)));
   }
@@ -198,7 +198,11 @@ public class TontineController {
         tontineService.listTontines(keycloakId, role, statut, q, pageable);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.TONTINE_LIST_SUCCESS, tontines));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.TONTINE_LIST_SUCCESS,
+            tontines));
   }
 
   // ─── Récupération ────────────────────────────────────────────────────────
@@ -234,7 +238,11 @@ public class TontineController {
     TontineResponse response = tontineService.getTontine(keycloakId, id);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.TONTINE_GET_SUCCESS, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.TONTINE_GET_SUCCESS,
+            response));
   }
 
   @GetMapping("/{id}/distribution")
@@ -274,7 +282,11 @@ public class TontineController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     DistributionFinaleResponse response = distributionService.lire(keycloakId, id);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.DISTRIBUTION_SUCCESS, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.DISTRIBUTION_SUCCESS,
+            response));
   }
 
   // ─── Mise à jour ─────────────────────────────────────────────────────────
@@ -315,7 +327,11 @@ public class TontineController {
     TontineResponse response = tontineService.updateTontine(keycloakId, id, request);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.TONTINE_UPDATE_SUCCESS, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.TONTINE_UPDATE_SUCCESS,
+            response));
   }
 
   // ─── Suppression ─────────────────────────────────────────────────────────
@@ -347,7 +363,11 @@ public class TontineController {
     tontineService.deleteTontine(keycloakId, id);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.TONTINE_DELETE_SUCCESS, null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.TONTINE_DELETE_SUCCESS,
+            null));
   }
 
   // ─── Activation ──────────────────────────────────────────────────────────
@@ -395,7 +415,11 @@ public class TontineController {
     TontineResponse response = tontineService.activateTontine(keycloakId, id);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.TONTINE_ACTIVATED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.TONTINE_ACTIVATED,
+            response));
   }
 
   // ─── Suspension ──────────────────────────────────────────────────────────
@@ -430,7 +454,11 @@ public class TontineController {
     TontineResponse response = tontineService.suspendTontine(keycloakId, id);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.TONTINE_SUSPENDED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.TONTINE_SUSPENDED,
+            response));
   }
 
   // ─── Clôture ─────────────────────────────────────────────────────────────
@@ -480,7 +508,11 @@ public class TontineController {
     TontineResponse response = clotureService.cloturer(keycloakId, id, request);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.TONTINE_CLOTUREE, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.TONTINE_CLOTUREE,
+            response));
   }
 
   @PatchMapping("/{id}/ordre-beneficiaire")
@@ -501,7 +533,10 @@ public class TontineController {
     TontineResponse response = tontineService.changerOrdreBeneficiaire(keycloakId, id, request);
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ORDRE_BENEFICIAIRE_UPDATED, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ORDRE_BENEFICIAIRE_UPDATED,
+            response));
   }
 
   @PatchMapping("/{id}/reglages")
@@ -533,7 +568,11 @@ public class TontineController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     TontineResponse response = tontineService.modifierReglages(keycloakId, id, request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.REGLAGES_UPDATED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.REGLAGES_UPDATED,
+            response));
   }
 
   @PatchMapping("/{id}/echeance")
@@ -555,6 +594,10 @@ public class TontineController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     TontineResponse response = echeanceService.modifierEcheance(keycloakId, id, request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ECHEANCE_UPDATED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ECHEANCE_UPDATED,
+            response));
   }
 }

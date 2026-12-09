@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.contribution.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -64,10 +65,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Cotisations", description = "Enregistrement et validation des cotisations (paiements)")
 @SecurityRequirement(name = "bearerAuth")
 public class CotisationController {
-
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-  private static final int CREATED = 201;
 
   private final CotisationService cotisationService;
   private final RequestHeaderParser headerParser;
@@ -134,7 +131,10 @@ public class CotisationController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.CONTRIBUTION_LIST_SUCCESS, cotisations));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_LIST_SUCCESS,
+            cotisations));
   }
 
   // ─── Récupération ────────────────────────────────────────────────────────
@@ -175,7 +175,10 @@ public class CotisationController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.CONTRIBUTION_GET_SUCCESS, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_GET_SUCCESS,
+            response));
   }
 
   // ─── Enregistrement ──────────────────────────────────────────────────────
@@ -224,7 +227,10 @@ public class CotisationController {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new CustomResponse(
-                SUCCESS, CREATED, ResponseMessageConstants.CONTRIBUTION_RECORD_SUCCESS, response));
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.CONTRIBUTION_RECORD_SUCCESS,
+                response));
   }
 
   // ─── Enregistrement admin (cash / PRE_ENROLLED) ──────────────────────────
@@ -278,8 +284,8 @@ public class CotisationController {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new CustomResponse(
-                SUCCESS,
-                CREATED,
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
                 ResponseMessageConstants.CONTRIBUTION_ADMIN_RECORD_SUCCESS,
                 response));
   }
@@ -325,7 +331,11 @@ public class CotisationController {
         cotisationService.validateCotisation(keycloakId, tontineId, cotisationId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.CONTRIBUTION_VALIDATED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_VALIDATED,
+            response));
   }
 
   // ─── Refus ───────────────────────────────────────────────────────────────
@@ -374,7 +384,11 @@ public class CotisationController {
         cotisationService.refuseCotisation(keycloakId, tontineId, cotisationId, request);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.CONTRIBUTION_REFUSED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_REFUSED,
+            response));
   }
 
   // ─── Modification ─────────────────────────────────────────────────────────
@@ -427,7 +441,10 @@ public class CotisationController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.CONTRIBUTION_UPDATE_SUCCESS, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_UPDATE_SUCCESS,
+            response));
   }
 
   // ─── Récapitulatif par membre ─────────────────────────────────────────────
@@ -497,7 +514,10 @@ public class CotisationController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.CONTRIBUTION_RECAP_SUCCESS, recap));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_RECAP_SUCCESS,
+            recap));
   }
 
   // ─── Export CSV (B24) ─────────────────────────────────────────────────────
@@ -588,6 +608,9 @@ public class CotisationController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.CONTRIBUTION_RECAP_TOTAL_SUCCESS, recap));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_RECAP_TOTAL_SUCCESS,
+            recap));
   }
 }

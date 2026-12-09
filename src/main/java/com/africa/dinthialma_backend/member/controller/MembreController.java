@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.member.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -55,10 +56,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Membres", description = "Gestion des cotisants d'une tontine")
 @SecurityRequirement(name = "bearerAuth")
 public class MembreController {
-
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-  private static final int CREATED = 201;
 
   private final MembreService membreService;
   private final RequestHeaderParser headerParser;
@@ -126,7 +123,11 @@ public class MembreController {
             keycloakId, tontineId, statut, q, cycleId, echeanceId, aPaye, pageable);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.MEMBER_LIST_SUCCESS, membres));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MEMBER_LIST_SUCCESS,
+            membres));
   }
 
   // ─── Ajout ───────────────────────────────────────────────────────────────
@@ -173,7 +174,10 @@ public class MembreController {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new CustomResponse(
-                SUCCESS, CREATED, ResponseMessageConstants.MEMBER_ADD_SUCCESS, response));
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.MEMBER_ADD_SUCCESS,
+                response));
   }
 
   // ─── Retrait ─────────────────────────────────────────────────────────────
@@ -209,7 +213,11 @@ public class MembreController {
     membreService.removeMembre(keycloakId, tontineId, membreId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.MEMBER_REMOVE_SUCCESS, null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MEMBER_REMOVE_SUCCESS,
+            null));
   }
 
   // ─── Modification du statut ──────────────────────────────────────────────
@@ -252,6 +260,10 @@ public class MembreController {
     MembreResponse response = membreService.updateStatut(keycloakId, tontineId, membreId, request);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.MEMBER_STATUT_UPDATED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MEMBER_STATUT_UPDATED,
+            response));
   }
 }
