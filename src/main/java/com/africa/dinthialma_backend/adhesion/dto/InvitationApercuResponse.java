@@ -1,11 +1,13 @@
 package com.africa.dinthialma_backend.adhesion.dto;
 
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
 import com.africa.dinthialma_backend.tontine.codeList.TontineType;
 import com.africa.dinthialma_backend.tontine.codeList.UniteRythme;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.Getter;
@@ -67,6 +69,9 @@ public class InvitationApercuResponse {
 
   @Schema(description = "Date de démarrage")
   private LocalDate dateDebut;
+
+  @Schema(description = "Moyens de cotisation acceptés par le gestionnaire (B57), sans ses numéros")
+  private List<MoyenPaiement> moyensPaiement;
 
   @Schema(
       description = "Places restantes (ROTATIVE à effectif fixé) – null si sans limite",

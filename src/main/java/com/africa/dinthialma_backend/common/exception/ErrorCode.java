@@ -252,7 +252,14 @@ public enum ErrorCode {
    * Règle de retrait modifiée hors BROUILLON (B54) : convenue avec les participants avant le
    * démarrage, elle est figée à l'activation.
    */
-  REGLE_RETRAIT_NON_MODIFIABLE;
+  REGLE_RETRAIT_NON_MODIFIABLE,
+  /**
+   * Moyen de paiement non accepté par le gestionnaire pour cette tontine (B57) ;
+   * data.moyensAcceptes.
+   */
+  METHODE_NON_ACCEPTEE,
+  /** Moyens de cotisation modifiés hors BROUILLON (B57) : convenus avant le démarrage. */
+  MOYENS_NON_MODIFIABLES;
 
   /** Code générique correspondant à un statut HTTP (repli quand aucun code métier n'est fourni). */
   public static ErrorCode fromStatus(HttpStatusCode status) {

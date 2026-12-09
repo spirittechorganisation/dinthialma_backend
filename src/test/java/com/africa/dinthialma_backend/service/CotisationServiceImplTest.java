@@ -47,6 +47,7 @@ import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineType;
@@ -694,6 +695,53 @@ class CotisationServiceImplTest {
   }
 
   @Nested
+  @DisplayName("B57 lot 1 : moyens de paiement acceptés")
+  class MoyensAcceptes {
+
+    @Test
+    @DisplayName(
+        "moyen non accepté -> METHODE_NON_ACCEPTEE (déclaration, saisie, correction) avec les"
+            + " moyens acceptés ; moyen accepté -> enregistré")
+    void controle() throws Exception {
+      tontine.setMoyensPaiement(List.of(MoyenPaiement.CASH));
+
+      assertThatThrownBy(
+              () ->
+                  service.recordCotisation(
+                      awa.getKeycloakId(), tontine.getId(), declaration("1000")))
+          .isInstanceOfSatisfying(
+              BadRequestException.class,
+              e -> {
+                assertThat(e.getCode()).isEqualTo(ErrorCode.METHODE_NON_ACCEPTEE);
+                assertThat(e.getMessage()).contains("CASH");
+              });
+      AdminRecordCotisationRequest freeMoney = saisie("1000", null);
+      freeMoney.setMethodePaiement("FREE_MONEY");
+      assertThatThrownBy(
+              () ->
+                  service.adminRecordCotisation(
+                      gestionnaire.getKeycloakId(), tontine.getId(), freeMoney))
+          .satisfies(e -> code(e, ErrorCode.METHODE_NON_ACCEPTEE));
+      Cotisation c = existante(CotisationStatut.EN_ATTENTE);
+      UpdateCotisationRequest wave = new UpdateCotisationRequest();
+      wave.setMethodePaiement("WAVE");
+      assertThatThrownBy(
+              () ->
+                  service.updateCotisation(
+                      gestionnaire.getKeycloakId(), tontine.getId(), c.getId(), wave))
+          .satisfies(e -> code(e, ErrorCode.METHODE_NON_ACCEPTEE));
+      verify(cotisationRepository, never()).save(any());
+
+      assertThat(
+              service
+                  .adminRecordCotisation(
+                      gestionnaire.getKeycloakId(), tontine.getId(), saisie("1000", null))
+                  .getMethodePaiement())
+          .isEqualTo("CASH");
+    }
+  }
+
+  @Nested
   @DisplayName("correction par le gestionnaire")
   class Correction {
 
@@ -716,10 +764,10 @@ class CotisationServiceImplTest {
               gestionnaire.getKeycloakId(),
               tontine.getId(),
               c.getId(),
-              req("1500", "OM", "R2", "corrigé"));
+              req("1500", "ORANGE_MONEY", "R2", "corrigé"));
 
       assertThat(r.getMontant()).isEqualByComparingTo("1500");
-      assertThat(r.getMethodePaiement()).isEqualTo("OM");
+      assertThat(r.getMethodePaiement()).isEqualTo("ORANGE_MONEY");
       assertThat(r.getReferenceTransaction()).isEqualTo("R2");
       assertThat(r.getNote()).isEqualTo("corrigé");
       verify(auditService).log(gestionnaire, "cotisations", c.getId(), "montant", "1000", "1500");

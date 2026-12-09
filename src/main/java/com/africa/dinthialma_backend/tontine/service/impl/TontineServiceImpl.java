@@ -14,11 +14,14 @@ import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.ForbiddenException;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.tontine.calendrier.CalendrierTours;
 import com.africa.dinthialma_backend.tontine.calendrier.Rythme;
 import com.africa.dinthialma_backend.tontine.calendrier.RythmeJackpot;
@@ -51,10 +54,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -83,6 +88,7 @@ public class TontineServiceImpl implements TontineService {
   private final AuditService auditService;
   private final NotificationService notificationService;
   private final CommissionService commissionService;
+  private final FraisPaiementService fraisPaiementService;
   private final Clock horloge;
 
   /** Rappel par défaut N heures avant l'échéance (B26). */
@@ -100,6 +106,9 @@ public class TontineServiceImpl implements TontineService {
 
     verifierDateDebut(request.getDateDebut());
     validateCreateRequest(request, type);
+    List<MoyenPaiement> moyens = moyensPaiement(request.getMoyensPaiement());
+    String numeroWave = numero(request.getNumeroWave());
+    String numeroOrangeMoney = numero(request.getNumeroOrangeMoney());
     Rythme rythme =
         Rythme.resoudre(
             request.getRythmeIntervalle(),
@@ -150,6 +159,10 @@ public class TontineServiceImpl implements TontineService {
             // B42/B54 : retraits anticipés permis par défaut sur une nouvelle épargne
             // événementielle, sauf règle contraire convenue à la création
             .regleRetrait(regleRetrait(type, request.getRegleRetrait()))
+            // B57 : moyens de cotisation acceptés (les trois par défaut), numéros de réception
+            .moyensPaiement(moyens != null ? moyens : List.of(MoyenPaiement.values()))
+            .numeroWave(numeroWave)
+            .numeroOrangeMoney(numeroOrangeMoney)
             .ordreBeneficiaire(
                 type == TontineType.EVENEMENTIELLE ? null : request.getOrdreBeneficiaire())
             .modeCycle(
@@ -170,7 +183,7 @@ public class TontineServiceImpl implements TontineService {
     assignRoleIfAbsent(caller, UserRole.ADMIN);
     auditService.logCreate(caller, "tontines", saved.getId());
     log.info("Tontine créée – id={} type={} par userId={}", saved.getId(), type, caller.getId());
-    return tontineMapper.toResponse(saved, 0, caller.getId(), null);
+    return avecMontants(tontineMapper.toResponse(saved, 0, caller.getId(), null), saved);
   }
 
   // ─── Lecture ─────────────────────────────────────────────────────────────
@@ -227,7 +240,8 @@ public class TontineServiceImpl implements TontineService {
     return tontines.map(
         t -> {
           int count = (int) membreRepository.countByTontine_IdAndDeletedAtIsNull(t.getId());
-          return tontineMapper.toResponse(t, count, uid, mesMemberships.get(t.getId()));
+          return avecMontants(
+              tontineMapper.toResponse(t, count, uid, mesMemberships.get(t.getId())), t);
         });
   }
 
@@ -262,6 +276,8 @@ public class TontineServiceImpl implements TontineService {
     appliquerRythme(caller, tontine, request);
     appliquerChampsCommuns(caller, tontine, request);
     appliquerRythmeJackpot(caller, tontine, request);
+    appliquerMoyensPaiement(caller, tontine, request.getMoyensPaiement());
+    appliquerNumeros(caller, tontine, request.getNumeroWave(), request.getNumeroOrangeMoney());
     if (tontine.getTontineType() == TontineType.EVENEMENTIELLE) {
       appliquerChampsEvenementielle(caller, tontine, request);
     }
@@ -531,6 +547,20 @@ public class TontineServiceImpl implements TontineService {
           "La règle de retrait, convenue avec les participants, ne se modifie qu'avant le"
               + " démarrage de la tontine",
           ErrorCode.REGLE_RETRAIT_NON_MODIFIABLE);
+    }
+    if (request.getMoyensPaiement() != null
+        && !Objects.equals(
+            moyensPaiement(request.getMoyensPaiement()), tontine.getMoyensPaiementEffectifs())
+        && tontine.getStatut() != TontineStatut.BROUILLON) {
+      throw new BadRequestException(
+          "Les moyens de cotisation, convenus avec les participants, ne se modifient qu'avant le"
+              + " démarrage de la tontine",
+          ErrorCode.MOYENS_NON_MODIFIABLES);
+    }
+    appliquerMoyensPaiement(caller, tontine, request.getMoyensPaiement());
+    if (appliquerNumeros(caller, tontine, request.getNumeroWave(), request.getNumeroOrangeMoney())
+        && tontine.getStatut() != TontineStatut.BROUILLON) {
+      notifierNumerosModifies(tontine);
     }
     if (request.getRemiseAutomatique() != null && !rotative) {
       throw new BadRequestException(
@@ -920,7 +950,118 @@ public class TontineServiceImpl implements TontineService {
         membreRepository
             .findByTontine_IdAndUser_IdAndDeletedAtIsNull(tontine.getId(), caller.getId())
             .orElse(null);
-    return tontineMapper.toResponse(tontine, nombreMembres, caller.getId(), monMembership);
+    return avecMontants(
+        tontineMapper.toResponse(tontine, nombreMembres, caller.getId(), monMembership), tontine);
+  }
+
+  // ─── Moyens de paiement (B57) ────────────────────────────────────────────
+
+  /** Somme à envoyer par moyen accepté ; absente quand le montant est libre. */
+  private TontineResponse avecMontants(TontineResponse reponse, Tontine tontine) {
+    if (tontine.isMontantLibre() || tontine.getMontant() == null) {
+      return reponse;
+    }
+    return reponse.toBuilder()
+        .montantAEnvoyer(
+            fraisPaiementService.montantsAEnvoyer(
+                tontine.getMontant(), tontine.getMoyensPaiementEffectifs()))
+        .build();
+  }
+
+  /** Moyens demandés, sans doublon, dans l'ordre CASH, WAVE, ORANGE_MONEY ; null = inchangés. */
+  private static List<MoyenPaiement> moyensPaiement(List<MoyenPaiement> demandes)
+      throws CustomException {
+    if (demandes == null) {
+      return null;
+    }
+    if (demandes.isEmpty() || demandes.stream().anyMatch(Objects::isNull)) {
+      throw new BadRequestException(
+          "Choisissez au moins un moyen de paiement des cotisations", ErrorCode.INVALID_PARAMETER);
+    }
+    return Arrays.stream(MoyenPaiement.values()).filter(demandes::contains).toList();
+  }
+
+  /** Numéro de réception normalisé (sans +, sans espaces), 8 à 15 chiffres ; vide = null. */
+  private static String numero(String brut) throws CustomException {
+    if (brut == null || brut.isBlank()) {
+      return null;
+    }
+    String numero = PhoneUtils.normalize(brut).replace(" ", "");
+    if (!numero.matches("\\d{8,15}")) {
+      throw new BadRequestException(
+          "Numéro de réception invalide : 8 à 15 chiffres", ErrorCode.INVALID_PARAMETER);
+    }
+    return numero;
+  }
+
+  private void appliquerMoyensPaiement(User caller, Tontine tontine, List<MoyenPaiement> demandes)
+      throws CustomException {
+    List<MoyenPaiement> moyens = moyensPaiement(demandes);
+    if (moyens == null || moyens.equals(tontine.getMoyensPaiementEffectifs())) {
+      return;
+    }
+    auditService.log(
+        caller,
+        "tontines",
+        tontine.getId(),
+        "moyensPaiement",
+        String.join(",", tontine.getMoyensPaiementEffectifs().stream().map(Enum::name).toList()),
+        String.join(",", moyens.stream().map(Enum::name).toList()));
+    tontine.setMoyensPaiement(moyens);
+  }
+
+  /** Numéros de réception (audités) ; vrai si l'un d'eux a changé. */
+  private boolean appliquerNumeros(
+      User caller, Tontine tontine, String numeroWave, String numeroOrangeMoney)
+      throws CustomException {
+    boolean change = false;
+    String wave = numero(numeroWave);
+    if (wave != null && !wave.equals(tontine.getNumeroWave())) {
+      auditService.log(
+          caller, "tontines", tontine.getId(), "numeroWave", tontine.getNumeroWave(), wave);
+      tontine.setNumeroWave(wave);
+      change = true;
+    }
+    String orange = numero(numeroOrangeMoney);
+    if (orange != null && !orange.equals(tontine.getNumeroOrangeMoney())) {
+      auditService.log(
+          caller,
+          "tontines",
+          tontine.getId(),
+          "numeroOrangeMoney",
+          tontine.getNumeroOrangeMoney(),
+          orange);
+      tontine.setNumeroOrangeMoney(orange);
+      change = true;
+    }
+    return change;
+  }
+
+  /** Numéro de réception changé en cours : chaque membre actif est prévenu. */
+  private void notifierNumerosModifies(Tontine tontine) {
+    StringBuilder numeros = new StringBuilder();
+    String wave = tontine.numeroReception(MoyenPaiement.WAVE);
+    String orange = tontine.numeroReception(MoyenPaiement.ORANGE_MONEY);
+    if (wave != null) {
+      numeros.append(" Wave : ").append(wave).append('.');
+    }
+    if (orange != null) {
+      numeros.append(" Orange Money : ").append(orange).append('.');
+    }
+    membreRepository
+        .findByTontine_IdAndStatutAndDeletedAtIsNull(tontine.getId(), MembreStatut.ACTIF)
+        .forEach(
+            m ->
+                notificationService.notify(
+                    m.getUser().getId(),
+                    NotificationType.NUMERO_PAIEMENT_MODIFIE,
+                    "Nouveau numéro de paiement",
+                    "Le gestionnaire de "
+                        + tontine.getNom()
+                        + " a changé son numéro de réception des cotisations :"
+                        + numeros
+                        + " N'envoyez plus d'argent à l'ancien numéro.",
+                    tontine.getId()));
   }
 
   private boolean isSuperAdmin(User user) {

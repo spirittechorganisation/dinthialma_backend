@@ -2,6 +2,7 @@ package com.africa.dinthialma_backend.tontine.mapper;
 
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.calendrier.Rythme;
 import com.africa.dinthialma_backend.tontine.codeList.MonRoleTontine;
 import com.africa.dinthialma_backend.tontine.dto.RappelsEcheance;
@@ -14,7 +15,7 @@ import org.mapstruct.Mapping;
 import org.mapstruct.Named;
 
 /** Conversions des tontines. */
-@Mapper
+@Mapper(imports = MoyenPaiement.class)
 public interface TontineMapper {
 
   /** Réponse sans relation de l'appelant (listes plateforme SUPER_ADMIN). */
@@ -25,6 +26,12 @@ public interface TontineMapper {
   @Mapping(target = "rappels", source = "tontine", qualifiedByName = "rappels")
   @Mapping(target = "ouvertureTours", source = "tontine.ouvertureToursEffectif")
   @Mapping(target = "repriseFigee", expression = "java(tontine.getRepriseFigeeLe() != null)")
+  @Mapping(target = "moyensPaiement", source = "tontine.moyensPaiementEffectifs")
+  @Mapping(target = "numeroWave", expression = "java(tontine.numeroReception(MoyenPaiement.WAVE))")
+  @Mapping(
+      target = "numeroOrangeMoney",
+      expression = "java(tontine.numeroReception(MoyenPaiement.ORANGE_MONEY))")
+  @Mapping(target = "montantAEnvoyer", ignore = true)
   TontineResponse toResponse(Tontine tontine, int nombreMembresActuels);
 
   /** Rappels avant échéance de la tontine (B26). */
@@ -52,7 +59,13 @@ public interface TontineMapper {
       Tontine tontine, int nombreMembresActuels, UUID callerId, TontineMembre monMembership) {
     boolean createur =
         tontine.getCreePar() != null && tontine.getCreePar().getId().equals(callerId);
-    return toResponse(tontine, nombreMembresActuels).toBuilder()
+    TontineResponse.TontineResponseBuilder reponse =
+        toResponse(tontine, nombreMembresActuels).toBuilder();
+    // Numéros de réception du gestionnaire : visibles de ses seuls membres (B57)
+    if (!createur && monMembership == null) {
+      reponse.numeroWave(null).numeroOrangeMoney(null);
+    }
+    return reponse
         .monRole(MonRoleTontine.of(createur, monMembership != null))
         .monMembreId(monMembership != null ? monMembership.getId() : null)
         .monStatutMembre(monMembership != null ? monMembership.getStatut() : null)

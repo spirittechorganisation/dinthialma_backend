@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
 import com.africa.dinthialma_backend.tontine.codeList.ModeCycle;
 import com.africa.dinthialma_backend.tontine.codeList.ModeRemise;
@@ -144,6 +145,32 @@ public class CreateTontineRequest {
               + " (INTERDIT)",
       example = "LIBRE")
   private RegleRetrait regleRetrait;
+
+  @Schema(
+      description =
+          "Moyens par lesquels le gestionnaire accepte les cotisations (B57) : CASH, WAVE,"
+              + " ORANGE_MONEY, au moins un. Défaut : les trois. Modifiables en BROUILLON seulement.",
+      example = "[\"CASH\", \"WAVE\", \"ORANGE_MONEY\"]")
+  @Size(min = 1, max = 3, message = "Entre 1 et 3 moyens de paiement")
+  private List<MoyenPaiement> moyensPaiement;
+
+  @Schema(
+      description =
+          "Numéro Wave de réception des cotisations (B57) ; absent = téléphone du compte du"
+              + " gestionnaire. Visible des seuls membres.",
+      example = "221770000000",
+      nullable = true)
+  @Size(max = 20, message = "Numéro trop long")
+  private String numeroWave;
+
+  @Schema(
+      description =
+          "Numéro Orange Money de réception des cotisations (B57) ; absent = téléphone du compte"
+              + " du gestionnaire. Visible des seuls membres.",
+      example = "221770000000",
+      nullable = true)
+  @Size(max = 20, message = "Numéro trop long")
+  private String numeroOrangeMoney;
 
   @Schema(
       description =

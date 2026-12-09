@@ -1,0 +1,134 @@
+package com.africa.dinthialma_backend.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.africa.dinthialma_backend.support.AbstractIntegrationTest;
+import com.africa.dinthialma_backend.support.ApiClient.Reponse;
+import com.africa.dinthialma_backend.support.TestDataFactory;
+import com.africa.dinthialma_backend.support.TestDataFactory.Utilisateur;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Moyens de paiement des cotisations et référentiel des frais (B57, lot 1). */
+@DisplayName("Moyens de paiement des cotisations (B57)")
+class MoyensPaiementIT extends AbstractIntegrationTest {
+
+  private static JsonNode ligne(JsonNode frais, String moyen, String operation) {
+    return StreamSupport.stream(frais.spliterator(), false)
+        .filter(
+            f ->
+                moyen.equals(f.path("moyen").asText())
+                    && operation.equals(f.path("operation").asText()))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private boolean aRecu(Utilisateur u, String type) {
+    JsonNode notifs = api.get("/v1/notifications?size=50", u.jeton()).data().path("content");
+    return StreamSupport.stream(notifs.spliterator(), false)
+        .anyMatch(n -> type.equals(n.path("type").asText()));
+  }
+
+  @Test
+  @DisplayName(
+      "création : trois moyens par défaut, numéros réservés aux membres, montant à envoyer en"
+          + " Orange Money ; aperçu d'invitation sans numéro ; moyen refusé ; moyens figés à"
+          + " l'activation ; nouveau numéro notifié")
+  void moyensDeCotisation() {
+    Utilisateur g = donnees.inscrire("Gestionnaire");
+    Utilisateur awa = donnees.inscrire("Awa");
+    String tontineId = donnees.creerTontine(g.jeton(), "Moyens").path("id").asText();
+    String base = "/v1/tontines/" + tontineId;
+
+    JsonNode creee = api.get(base, g.jeton()).data();
+    assertThat(creee.path("moyensPaiement").toString())
+        .isEqualTo("[\"CASH\",\"WAVE\",\"ORANGE_MONEY\"]");
+    assertThat(creee.path("numeroWave").asText()).isEqualTo(g.phoneNormalise());
+    assertThat(creee.path("montantAEnvoyer").path("CASH").asInt()).isEqualTo(1000);
+    assertThat(creee.path("montantAEnvoyer").path("ORANGE_MONEY").asInt()).isEqualTo(1008);
+
+    String code =
+        TestDataFactory.attendre(api.post(base + "/invitation", g.jeton(), null), 200)
+            .data()
+            .path("code")
+            .asText();
+    JsonNode apercu = api.get("/v1/public/invitations/" + code, null).data();
+    assertThat(apercu.path("moyensPaiement")).hasSize(3);
+    assertThat(apercu.has("numeroWave")).isFalse();
+
+    String membreId = donnees.ajouterMembre(g.jeton(), tontineId, awa.phone()).path("id").asText();
+    assertThat(api.get(base, awa.jeton()).data().path("numeroOrangeMoney").asText())
+        .isEqualTo(g.phoneNormalise());
+
+    // Espèces seulement : un paiement Wave est refusé
+    TestDataFactory.attendre(
+        api.patch(base + "/reglages", g.jeton(), Map.of("moyensPaiement", List.of("CASH"))), 200);
+    donnees.activer(g.jeton(), tontineId);
+    String cycleId = donnees.ouvrirCycle(g.jeton(), tontineId).path("id").asText();
+    Reponse wave =
+        api.post(
+            base + "/cotisations",
+            awa.jeton(),
+            Map.of("cycleId", cycleId, "montant", 1000, "methodePaiement", "WAVE"));
+    assertThat(wave.statut()).isEqualTo(400);
+    assertThat(wave.code()).isEqualTo("METHODE_NON_ACCEPTEE");
+    TestDataFactory.attendre(
+        api.post(
+            base + "/cotisations/admin",
+            g.jeton(),
+            Map.of(
+                "membreId",
+                membreId,
+                "cycleId",
+                cycleId,
+                "montant",
+                1000,
+                "methodePaiement",
+                "CASH")),
+        201);
+
+    Reponse fige =
+        api.patch(base + "/reglages", g.jeton(), Map.of("moyensPaiement", List.of("WAVE")));
+    assertThat(fige.statut()).isEqualTo(400);
+    assertThat(fige.code()).isEqualTo("MOYENS_NON_MODIFIABLES");
+
+    TestDataFactory.attendre(
+        api.patch(base + "/reglages", g.jeton(), Map.of("numeroWave", "221770000099")), 200);
+    assertThat(aRecu(awa, "NUMERO_PAIEMENT_MODIFIE")).isTrue();
+  }
+
+  @Test
+  @DisplayName(
+      "référentiel public des frais ; modification SUPER_ADMIN répercutée sur le montant à"
+          + " envoyer ; refusée pour un gestionnaire")
+  void referentielDesFrais() {
+    JsonNode frais = api.get("/v1/public/frais-paiement", null).data();
+    assertThat(frais).hasSize(3);
+    assertThat(ligne(frais, "WAVE", "TRANSFERT").path("plafond").asInt()).isEqualTo(5000);
+    JsonNode orangeRetrait = ligne(frais, "ORANGE_MONEY", "RETRAIT");
+    assertThat(orangeRetrait.path("taux").decimalValue()).isEqualByComparingTo("0.80");
+    String chemin = "/v1/admin/frais-paiement/" + orangeRetrait.path("id").asText();
+
+    Utilisateur g = donnees.inscrire("Gestionnaire");
+    assertThat(api.put(chemin, g.jeton(), Map.of("taux", 1)).statut()).isEqualTo(403);
+
+    Utilisateur admin = donnees.superAdmin();
+    try {
+      TestDataFactory.attendre(api.put(chemin, admin.jeton(), Map.of("taux", 1)), 200);
+      String tontineId = donnees.creerTontine(g.jeton(), "Taux modifié").path("id").asText();
+      assertThat(
+              api.get("/v1/tontines/" + tontineId, g.jeton())
+                  .data()
+                  .path("montantAEnvoyer")
+                  .path("ORANGE_MONEY")
+                  .asInt())
+          .isEqualTo(1010);
+    } finally {
+      TestDataFactory.attendre(api.put(chemin, admin.jeton(), Map.of("taux", 0.80)), 200);
+    }
+  }
+}
