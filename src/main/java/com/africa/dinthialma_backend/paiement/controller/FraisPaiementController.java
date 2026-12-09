@@ -1,6 +1,7 @@
 package com.africa.dinthialma_backend.paiement.controller;
 
 import com.africa.dinthialma_backend.common.constants.Constants;
+import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
 import com.africa.dinthialma_backend.common.util.RequestHeaderParser;
@@ -45,7 +46,10 @@ public class FraisPaiementController {
     List<FraisMoyenPaiementResponse> frais = fraisService.lister();
     return ResponseEntity.ok(
         new CustomResponse(
-            Constants.Message.SUCCESS_BODY, Constants.Status.OK, "Frais récupérés", frais));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.FRAIS_PAIEMENT_SUCCESS,
+            frais));
   }
 
   @PutMapping("/v1/admin/frais-paiement/{fraisId}")
@@ -64,6 +68,9 @@ public class FraisPaiementController {
         fraisService.modifier(headerParser.extractKeycloakId(httpRequest), fraisId, request);
     return ResponseEntity.ok(
         new CustomResponse(
-            Constants.Message.SUCCESS_BODY, Constants.Status.OK, "Frais modifiés", frais));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.FRAIS_PAIEMENT_UPDATED,
+            frais));
   }
 }

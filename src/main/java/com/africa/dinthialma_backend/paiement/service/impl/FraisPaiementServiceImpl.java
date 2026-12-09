@@ -3,6 +3,7 @@ package com.africa.dinthialma_backend.paiement.service.impl;
 import com.africa.dinthialma_backend.auth.codeList.UserRole;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.common.audit.AuditService;
+import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.security.AccessControl;
@@ -55,7 +56,8 @@ public class FraisPaiementServiceImpl implements FraisPaiementService {
     FraisMoyenPaiement frais =
         fraisRepository
             .findByIdAndDeletedAtIsNull(fraisId)
-            .orElseThrow(() -> new NotFoundException("Frais introuvables"));
+            .orElseThrow(
+                () -> new NotFoundException(ResponseMessageConstants.FRAIS_PAIEMENT_NOT_FOUND));
     if (frais.getTaux().compareTo(request.getTaux()) != 0) {
       auditService.log(
           admin,
