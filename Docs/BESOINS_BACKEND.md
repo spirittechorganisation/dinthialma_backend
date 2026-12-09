@@ -67,6 +67,7 @@
 | B53 | Session longue par appareil de confiance (jeton hors ligne, PIN par appareil) | Connexion, Code secret, Paramètres | P1 — **fait** (V046, dans `main`, à mettre en production) |
 | B54 | Petites suites de FR29 : champ `montant` dans la notification `RETRAIT_REMIS`, `soldeLe` dans `recap/{cycleId}` | Alertes, Récap tour | P2 — **à faire** (0,25 j, voir 7.5) |
 | B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **à faire** (0,25 j, voir 7.5) |
+| B57 | Moyens de paiement des cotisations et de réception du jackpot, choisis par le gestionnaire ; frais des opérateurs | Créer, Payer, Encaisser, Remise, Réglages | P1 — lot 1 **fait** (V050, branche `feature/b57-moyens-paiement`, à mettre en production) ; lots 2 et 3 **à faire** (voir 7.6) |
 | B56 | Règles d'abandon déclarées à la création : remboursement à la clôture ou immédiat, commission de retrait, tour de remboursement en rotative | Créer, Réglages, Membres, Retraits, Clôture | P1 — **spécifié** (2026-11-28, voir 7.4) ; `regleRetrait` figée hors BROUILLON **faite** (branche `feature/b41-lot2-affichage-reprise`) ; lots 1 et 2 **à faire** |
 
 ---
@@ -1088,4 +1089,11 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 - **Côté front, une fois l'API disponible** (rappel, hors périmètre backend) : écran de l'assistant « Comment les membres paient ? » (moyens de cotisation et de réception, exemples de frais calculés), tuiles dans le récapitulatif ; écran Payer limité aux moyens acceptés, avec le numéro du gestionnaire et la somme exacte pour OM ; choix du membre et montant versé à la remise ; fiche et réglages de la tontine.
 
 - **Dépendances** : B16 (aperçu d'invitation), B33 (remise du jackpot), B42 / B56 (retraits et répartition finale).
+- **Lot 1 — fait le 2026-12-09, à mettre en production** (V050). **Décisions (2026-12-08)** : les numéros de réception du gestionnaire restent **modifiables à tout moment** (`PATCH /reglages`), les membres actifs sont **prévenus** (`NUMERO_PAIEMENT_MODIFIE`, in-app) ; le référentiel des frais est une **table**, lisible par tous (`GET /v1/public/frais-paiement`) et modifiable par le SUPER_ADMIN (`PUT /v1/admin/frais-paiement/{id}`).
+  - `CreateTontineRequest` / `UpdateTontineRequest` / `PATCH /reglages` : `moyensPaiement` (au moins un, ordre normalisé, défaut les trois ; figés hors BROUILLON → 400 `MOYENS_NON_MODIFIABLES`, même liste acceptée), `numeroWave`, `numeroOrangeMoney` (normalisés, 8 à 15 chiffres ; absents = téléphone du gestionnaire).
+  - `TontineResponse` : `moyensPaiement`, numéros effectifs (si le moyen est accepté ; masqués hors membres et gestionnaire), `montantAEnvoyer` par moyen (cotisation, + frais de retrait OM arrondis au franc supérieur ; absent si le montant est libre) ; aperçu d'invitation : `moyensPaiement` sans numéro.
+  - Déclaration, saisie et correction d'une cotisation : moyen hors liste → 400 `METHODE_NON_ACCEPTEE` (`data.moyensAcceptes`) ; le montant enregistré reste la cotisation.
+  - Tontines existantes : `CASH` seul (V050), numéros vides (= téléphone du gestionnaire).
+  - **Écarts assumés** : `montantAEnvoyer` n'est renvoyé que dans les réponses de `/v1/tontines` (pas encore dans `/me/summary`) ; montant libre : le front calcule à partir de `GET /v1/public/frais-paiement` ; la notification de nouveau numéro est in-app seulement.
+  - Tests : `FraisPaiementServiceImplTest`, `TontineServiceImplTest.MoyensDePaiement`, `CotisationServiceImplTest.MoyensAcceptes`, IT `MoyensPaiementIT`.
 - **Découpage proposé** : lot 1 moyens de cotisation (champs, numéros du gestionnaire, contrôle, référentiel, `montantAEnvoyer`) · lot 2 moyens de réception (champs, choix du membre, frais à la remise, aperçu) · lot 3 épargne (retraits et répartition finale).
