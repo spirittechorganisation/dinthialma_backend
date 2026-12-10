@@ -109,6 +109,9 @@ public class TontineResponse {
   @Schema(description = "Moyens de cotisation acceptés par le gestionnaire (B57)")
   private List<MoyenPaiement> moyensPaiement;
 
+  @Schema(description = "Moyens de réception du jackpot proposés aux membres (B57)")
+  private List<MoyenPaiement> moyensRemise;
+
   @Schema(
       description =
           "Numéro Wave de réception du gestionnaire (B57), si Wave est accepté ; visible des seuls"

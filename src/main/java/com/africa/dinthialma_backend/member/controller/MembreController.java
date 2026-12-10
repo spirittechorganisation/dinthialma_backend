@@ -10,6 +10,7 @@ import com.africa.dinthialma_backend.member.dto.AddMembreRequest;
 import com.africa.dinthialma_backend.member.dto.MembreResponse;
 import com.africa.dinthialma_backend.member.dto.UpdateMembreStatutRequest;
 import com.africa.dinthialma_backend.member.service.interfaces.MembreService;
+import com.africa.dinthialma_backend.paiement.dto.ChoisirMoyenRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -264,6 +265,31 @@ public class MembreController {
             Constants.Message.SUCCESS_BODY,
             Constants.Status.OK,
             ResponseMessageConstants.MEMBER_STATUT_UPDATED,
+            response));
+  }
+
+  @PatchMapping("/{membreId}/moyen-remise")
+  @Operation(
+      summary = "Choisir son moyen de réception du jackpot",
+      description =
+          "🔒 Le membre lui-même, ou le créateur de la tontine / SUPER_ADMIN (membre sans"
+              + " application). Moyen parmi `moyensRemise` de la tontine, sinon 400"
+              + " `MOYEN_REMISE_NON_ACCEPTE`. Appliqué d'office à ses prochaines remises (B57) ; sans"
+              + " choix : espèces si proposées, sinon le premier moyen proposé.")
+  public ResponseEntity<CustomResponse> choisirMoyenRemise(
+      @PathVariable UUID tontineId,
+      @PathVariable UUID membreId,
+      @RequestBody @Valid ChoisirMoyenRequest request,
+      HttpServletRequest httpRequest)
+      throws CustomException {
+    MembreResponse response =
+        membreService.choisirMoyenRemise(
+            headerParser.extractKeycloakId(httpRequest), tontineId, membreId, request.getMoyen());
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MOYEN_REMISE_UPDATED,
             response));
   }
 }

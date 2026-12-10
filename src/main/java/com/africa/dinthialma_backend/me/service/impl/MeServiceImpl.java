@@ -309,6 +309,7 @@ public class MeServiceImpl implements MeService {
         .dateEcheance(t.getDateEcheance())
         .monMembreId(m.getId())
         .monStatutMembre(m.getStatut())
+        .moyenRemisePrefere(m.getMoyenRemisePrefere())
         .ordreJackpot(m.getOrdreJackpot())
         .aRecuJackpot(m.isARecuJackpot())
         .totalCotiseValide(totalValide)

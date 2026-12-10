@@ -4,6 +4,7 @@ import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.paiement.dto.FraisMoyenPaiementResponse;
 import com.africa.dinthialma_backend.paiement.dto.ModifierFraisRequest;
+import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
@@ -30,4 +31,14 @@ public interface FraisPaiementService {
    */
   Map<MoyenPaiement, BigDecimal> montantsAEnvoyer(
       BigDecimal cotisation, Collection<MoyenPaiement> moyens);
+
+  /**
+   * Frais retirés d'une somme remise à un membre par ce moyen (B57, lot 2) : frais de transfert
+   * payés par celui qui envoie (Wave : 1 % arrondi au franc supérieur, plafonné), à la charge du
+   * membre qui reçoit ; 0 pour les espèces et Orange Money (transfert gratuit).
+   */
+  BigDecimal fraisRemise(MoyenPaiement moyen, BigDecimal montant);
+
+  /** Somme versée pour chaque moyen proposé : brut, frais retirés, versé, retrait indicatif. */
+  List<RemiseParMoyen> remises(BigDecimal montant, Collection<MoyenPaiement> moyens);
 }

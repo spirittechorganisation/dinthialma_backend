@@ -53,6 +53,7 @@ class FraisPaiementServiceImplTest {
 
   private FraisMoyenPaiement waveTransfert;
   private FraisMoyenPaiement orangeRetrait;
+  private FraisMoyenPaiement orangeTransfert;
   private User admin;
 
   private static FraisMoyenPaiement frais(
@@ -87,12 +88,66 @@ class FraisPaiementServiceImplTest {
     lenient()
         .when(fraisRepository.findByMoyenAndOperationAndDeletedAtIsNull(any(), any()))
         .thenAnswer(
-            i ->
-                i.getArgument(0) == MoyenPaiement.ORANGE_MONEY
-                        && i.getArgument(1) == OperationFrais.RETRAIT
-                    ? Optional.of(orangeRetrait)
-                    : Optional.empty());
+            i -> {
+              if (i.getArgument(0) == MoyenPaiement.ORANGE_MONEY
+                  && i.getArgument(1) == OperationFrais.RETRAIT) {
+                return Optional.of(orangeRetrait);
+              }
+              if (i.getArgument(0) == MoyenPaiement.ORANGE_MONEY) {
+                return Optional.of(orangeTransfert);
+              }
+              if (i.getArgument(0) == MoyenPaiement.WAVE
+                  && i.getArgument(1) == OperationFrais.TRANSFERT) {
+                return Optional.of(waveTransfert);
+              }
+              return Optional.empty();
+            });
+    orangeTransfert =
+        frais(
+            MoyenPaiement.ORANGE_MONEY,
+            OperationFrais.TRANSFERT,
+            "0.00",
+            null,
+            PayeurFrais.PERSONNE);
     lenient().when(fraisRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+  }
+
+  @Test
+  @DisplayName(
+      "frais à la remise : Wave 1 % arrondi au franc supérieur et plafonné ; espèces et Orange"
+          + " Money sans retenue ; montant nul ou moyen absent -> 0")
+  void fraisRemise() {
+    assertThat(service.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("50000")))
+        .isEqualByComparingTo("500");
+    assertThat(service.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("12345")))
+        .isEqualByComparingTo("124");
+    assertThat(service.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("1000000")))
+        .isEqualByComparingTo("5000");
+    assertThat(service.fraisRemise(MoyenPaiement.ORANGE_MONEY, new BigDecimal("50000")))
+        .isEqualByComparingTo("0");
+    assertThat(service.fraisRemise(MoyenPaiement.CASH, new BigDecimal("50000")))
+        .isEqualByComparingTo("0");
+    assertThat(service.fraisRemise(null, new BigDecimal("50000"))).isEqualByComparingTo("0");
+    assertThat(service.fraisRemise(MoyenPaiement.WAVE, BigDecimal.ZERO)).isEqualByComparingTo("0");
+    assertThat(service.fraisRemise(MoyenPaiement.WAVE, null)).isEqualByComparingTo("0");
+  }
+
+  @Test
+  @DisplayName(
+      "remises par moyen pour 50 000 F : espèces 50 000 ; Wave 500 de frais, 49 500 versés ;"
+          + " Orange Money 50 000 versés, retrait indicatif 400")
+  void remises() {
+    var r = service.remises(new BigDecimal("50000"), List.of(MoyenPaiement.values()));
+
+    assertThat(r).extracting(x -> x.getMoyen()).containsExactly(MoyenPaiement.values());
+    assertThat(r.get(0).getMontantVerse()).isEqualByComparingTo("50000");
+    assertThat(r.get(1).getFrais()).isEqualByComparingTo("500");
+    assertThat(r.get(1).getMontantVerse()).isEqualByComparingTo("49500");
+    assertThat(r.get(1).getFraisRetraitMembre()).isEqualByComparingTo("0");
+    assertThat(r.get(2).getMontantVerse()).isEqualByComparingTo("50000");
+    assertThat(r.get(2).getFraisRetraitMembre()).isEqualByComparingTo("400");
+    assertThat(service.remises(null, List.of(MoyenPaiement.CASH))).isEmpty();
+    assertThat(service.remises(BigDecimal.TEN, null)).isEmpty();
   }
 
   @Test

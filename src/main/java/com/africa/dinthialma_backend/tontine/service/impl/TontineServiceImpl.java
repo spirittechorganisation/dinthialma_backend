@@ -107,6 +107,7 @@ public class TontineServiceImpl implements TontineService {
     verifierDateDebut(request.getDateDebut());
     validateCreateRequest(request, type);
     List<MoyenPaiement> moyens = moyensPaiement(request.getMoyensPaiement());
+    List<MoyenPaiement> moyensRemise = moyensPaiement(request.getMoyensRemise());
     String numeroWave = numero(request.getNumeroWave());
     String numeroOrangeMoney = numero(request.getNumeroOrangeMoney());
     Rythme rythme =
@@ -161,6 +162,7 @@ public class TontineServiceImpl implements TontineService {
             .regleRetrait(regleRetrait(type, request.getRegleRetrait()))
             // B57 : moyens de cotisation acceptés (les trois par défaut), numéros de réception
             .moyensPaiement(moyens != null ? moyens : List.of(MoyenPaiement.values()))
+            .moyensRemise(moyensRemise != null ? moyensRemise : List.of(MoyenPaiement.values()))
             .numeroWave(numeroWave)
             .numeroOrangeMoney(numeroOrangeMoney)
             .ordreBeneficiaire(
@@ -277,6 +279,7 @@ public class TontineServiceImpl implements TontineService {
     appliquerChampsCommuns(caller, tontine, request);
     appliquerRythmeJackpot(caller, tontine, request);
     appliquerMoyensPaiement(caller, tontine, request.getMoyensPaiement());
+    appliquerMoyensRemise(caller, tontine, request.getMoyensRemise());
     appliquerNumeros(caller, tontine, request.getNumeroWave(), request.getNumeroOrangeMoney());
     if (tontine.getTontineType() == TontineType.EVENEMENTIELLE) {
       appliquerChampsEvenementielle(caller, tontine, request);
@@ -548,16 +551,22 @@ public class TontineServiceImpl implements TontineService {
               + " démarrage de la tontine",
           ErrorCode.REGLE_RETRAIT_NON_MODIFIABLE);
     }
-    if (request.getMoyensPaiement() != null
-        && !Objects.equals(
-            moyensPaiement(request.getMoyensPaiement()), tontine.getMoyensPaiementEffectifs())
-        && tontine.getStatut() != TontineStatut.BROUILLON) {
+    boolean moyensChanges =
+        (request.getMoyensPaiement() != null
+                && !Objects.equals(
+                    moyensPaiement(request.getMoyensPaiement()),
+                    tontine.getMoyensPaiementEffectifs()))
+            || (request.getMoyensRemise() != null
+                && !Objects.equals(
+                    moyensPaiement(request.getMoyensRemise()), tontine.getMoyensRemiseEffectifs()));
+    if (moyensChanges && tontine.getStatut() != TontineStatut.BROUILLON) {
       throw new BadRequestException(
           "Les moyens de cotisation, convenus avec les participants, ne se modifient qu'avant le"
               + " démarrage de la tontine",
           ErrorCode.MOYENS_NON_MODIFIABLES);
     }
     appliquerMoyensPaiement(caller, tontine, request.getMoyensPaiement());
+    appliquerMoyensRemise(caller, tontine, request.getMoyensRemise());
     if (appliquerNumeros(caller, tontine, request.getNumeroWave(), request.getNumeroOrangeMoney())
         && tontine.getStatut() != TontineStatut.BROUILLON) {
       notifierNumerosModifies(tontine);
@@ -1008,6 +1017,22 @@ public class TontineServiceImpl implements TontineService {
         String.join(",", tontine.getMoyensPaiementEffectifs().stream().map(Enum::name).toList()),
         String.join(",", moyens.stream().map(Enum::name).toList()));
     tontine.setMoyensPaiement(moyens);
+  }
+
+  private void appliquerMoyensRemise(User caller, Tontine tontine, List<MoyenPaiement> demandes)
+      throws CustomException {
+    List<MoyenPaiement> moyens = moyensPaiement(demandes);
+    if (moyens == null || moyens.equals(tontine.getMoyensRemiseEffectifs())) {
+      return;
+    }
+    auditService.log(
+        caller,
+        "tontines",
+        tontine.getId(),
+        "moyensRemise",
+        String.join(",", tontine.getMoyensRemiseEffectifs().stream().map(Enum::name).toList()),
+        String.join(",", moyens.stream().map(Enum::name).toList()));
+    tontine.setMoyensRemise(moyens);
   }
 
   /** Numéros de réception (audités) ; vrai si l'un d'eux a changé. */

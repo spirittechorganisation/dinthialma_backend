@@ -1253,6 +1253,8 @@ class TontineServiceImplTest {
           .containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE, MoyenPaiement.ORANGE_MONEY);
       assertThat(t.getNumeroWave()).isEqualTo(gestionnaire.getPhone());
       assertThat(t.getNumeroOrangeMoney()).isEqualTo(gestionnaire.getPhone());
+      assertThat(t.getMoyensRemise())
+          .containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE, MoyenPaiement.ORANGE_MONEY);
       assertThat(t.getMontantAEnvoyer().get(MoyenPaiement.ORANGE_MONEY))
           .isEqualByComparingTo("5040");
 
@@ -1335,9 +1337,19 @@ class TontineServiceImplTest {
 
       ModifierReglagesRequest reglages = new ModifierReglagesRequest();
       reglages.setMoyensPaiement(List.of(MoyenPaiement.CASH));
+      reglages.setMoyensRemise(List.of(MoyenPaiement.WAVE, MoyenPaiement.CASH));
       reglages.setNumeroWave("221770000003");
       service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), reglages);
       assertThat(tontine.getMoyensPaiement()).containsExactly(MoyenPaiement.CASH);
+      assertThat(tontine.getMoyensRemise()).containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE);
+      verify(auditService)
+          .log(
+              gestionnaire,
+              "tontines",
+              tontine.getId(),
+              "moyensRemise",
+              "CASH,WAVE,ORANGE_MONEY",
+              "CASH,WAVE");
       verify(notificationService, never())
           .notify(any(), eq(NotificationType.NUMERO_PAIEMENT_MODIFIE), any(), any(), any());
     }
@@ -1349,6 +1361,14 @@ class TontineServiceImplTest {
     void active() throws Exception {
       tontine.setStatut(TontineStatut.ACTIVE);
       tontine.setMoyensPaiement(List.of(MoyenPaiement.CASH, MoyenPaiement.WAVE));
+      ModifierReglagesRequest remise = new ModifierReglagesRequest();
+      remise.setMoyensRemise(List.of(MoyenPaiement.WAVE));
+      assertThatThrownBy(
+              () -> service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), remise))
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getCode())
+                      .isEqualTo(ErrorCode.MOYENS_NON_MODIFIABLES));
       ModifierReglagesRequest autres = new ModifierReglagesRequest();
       autres.setMoyensPaiement(List.of(MoyenPaiement.CASH));
       assertThatThrownBy(

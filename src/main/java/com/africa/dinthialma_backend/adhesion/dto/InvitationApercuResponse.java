@@ -73,6 +73,9 @@ public class InvitationApercuResponse {
   @Schema(description = "Moyens de cotisation acceptés par le gestionnaire (B57), sans ses numéros")
   private List<MoyenPaiement> moyensPaiement;
 
+  @Schema(description = "Moyens de réception du jackpot proposés (B57)")
+  private List<MoyenPaiement> moyensRemise;
+
   @Schema(
       description = "Places restantes (ROTATIVE à effectif fixé) – null si sans limite",
       nullable = true)

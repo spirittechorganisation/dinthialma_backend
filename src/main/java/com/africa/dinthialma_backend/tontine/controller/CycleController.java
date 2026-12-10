@@ -5,6 +5,7 @@ import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
 import com.africa.dinthialma_backend.common.util.RequestHeaderParser;
+import com.africa.dinthialma_backend.paiement.dto.ChoisirMoyenRequest;
 import com.africa.dinthialma_backend.tontine.dto.BeneficiaireHistoriqueResponse;
 import com.africa.dinthialma_backend.tontine.dto.CloturerCycleRequest;
 import com.africa.dinthialma_backend.tontine.dto.CycleResponse;
@@ -362,6 +363,36 @@ public class CycleController {
             Constants.Message.SUCCESS_BODY,
             Constants.Status.OK,
             ResponseMessageConstants.CYCLE_CLOSED,
+            response));
+  }
+
+  @PatchMapping("/{cycleId}/gagnants/{membreId}/moyen-remise")
+  @Operation(
+      summary = "Changer le moyen de réception d'un gagnant",
+      description =
+          "🔒 Rôles : créateur de la tontine, SUPER_ADMIN. Après la remise, à la demande du"
+              + " membre : frais recalculés sur le montant reçu (compléments compris) et somme"
+              + " versée mise à jour (B57). Moyen non proposé → 400 `MOYEN_REMISE_NON_ACCEPTE` ;"
+              + " membre qui n'est pas gagnant du tour → 404.")
+  public ResponseEntity<CustomResponse> changerMoyenRemise(
+      @PathVariable UUID tontineId,
+      @PathVariable UUID cycleId,
+      @PathVariable UUID membreId,
+      @RequestBody @Valid ChoisirMoyenRequest request,
+      HttpServletRequest httpRequest)
+      throws CustomException {
+    CycleResponse response =
+        cycleService.changerMoyenRemise(
+            headerParser.extractKeycloakId(httpRequest),
+            tontineId,
+            cycleId,
+            membreId,
+            request.getMoyen());
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MOYEN_REMISE_UPDATED,
             response));
   }
 

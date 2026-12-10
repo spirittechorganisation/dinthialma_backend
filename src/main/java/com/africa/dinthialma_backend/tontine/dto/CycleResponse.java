@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.ModeRemise;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -150,6 +151,23 @@ public class CycleResponse {
 
     @Schema(description = "Date/heure de remise du jackpot")
     private LocalDateTime dateJackpot;
+
+    @Schema(
+        description = "Moyen de réception retenu (B57) ; absent pour une remise antérieure",
+        nullable = true)
+    private MoyenPaiement moyenRemise;
+
+    @Schema(
+        description = "Frais de l'opérateur retirés, compléments compris (B57)",
+        example = "500",
+        nullable = true)
+    private BigDecimal fraisRemise;
+
+    @Schema(
+        description = "Somme versée au gagnant = montantRecu − fraisRemise (B57)",
+        example = "49500",
+        nullable = true)
+    private BigDecimal montantVerse;
   }
 
   @Schema(description = "Part individuelle de chaque membre à la clôture finale (EVENEMENTIELLE)")

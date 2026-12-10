@@ -217,6 +217,25 @@ public class Tontine extends BaseEntity {
         : List.of(MoyenPaiement.values());
   }
 
+  /** Moyens de réception proposés (B57, lot 2) ; non renseignés (objet non enregistré) : tous. */
+  public List<MoyenPaiement> getMoyensRemiseEffectifs() {
+    return moyensRemise != null && !moyensRemise.isEmpty()
+        ? moyensRemise
+        : List.of(MoyenPaiement.values());
+  }
+
+  /**
+   * Moyen de réception retenu pour un membre (B57, lot 2) : son préféré s'il est proposé, sinon les
+   * espèces si elles le sont, sinon le premier moyen proposé.
+   */
+  public MoyenPaiement moyenRemisePour(MoyenPaiement prefere) {
+    List<MoyenPaiement> proposes = getMoyensRemiseEffectifs();
+    if (prefere != null && proposes.contains(prefere)) {
+      return prefere;
+    }
+    return proposes.contains(MoyenPaiement.CASH) ? MoyenPaiement.CASH : proposes.get(0);
+  }
+
   /**
    * Numéro de réception du gestionnaire pour un moyen accepté (B57) : celui de la tontine, sinon le
    * téléphone de son compte ; null pour les espèces ou un moyen non accepté.
@@ -263,6 +282,11 @@ public class Tontine extends BaseEntity {
   @Convert(converter = MoyensPaiementConverter.class)
   @Column(name = "moyens_paiement", nullable = false, length = 100)
   private List<MoyenPaiement> moyensPaiement;
+
+  /** Moyens de réception du jackpot proposés aux membres (B57, lot 2) ; les trois par défaut. */
+  @Convert(converter = MoyensPaiementConverter.class)
+  @Column(name = "moyens_remise", nullable = false, length = 100)
+  private List<MoyenPaiement> moyensRemise;
 
   /** Numéro Wave de réception du gestionnaire (B57) ; null = téléphone de son compte. */
   @Column(name = "numero_wave", length = 20)

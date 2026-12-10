@@ -10,8 +10,10 @@ import com.africa.dinthialma_backend.common.security.AccessControl;
 import com.africa.dinthialma_backend.common.util.Montants;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.paiement.codeList.OperationFrais;
+import com.africa.dinthialma_backend.paiement.codeList.PayeurFrais;
 import com.africa.dinthialma_backend.paiement.dto.FraisMoyenPaiementResponse;
 import com.africa.dinthialma_backend.paiement.dto.ModifierFraisRequest;
+import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
 import com.africa.dinthialma_backend.paiement.entity.FraisMoyenPaiement;
 import com.africa.dinthialma_backend.paiement.mapper.FraisPaiementMapper;
 import com.africa.dinthialma_backend.paiement.repository.FraisMoyenPaiementRepository;
@@ -99,6 +101,45 @@ public class FraisPaiementServiceImpl implements FraisPaiementService {
       montants.put(moyen, cotisation.add(fraisRetrait));
     }
     return montants;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public BigDecimal fraisRemise(MoyenPaiement moyen, BigDecimal montant) {
+    if (moyen == null || montant == null || montant.signum() <= 0) {
+      return BigDecimal.ZERO;
+    }
+    return fraisRepository
+        .findByMoyenAndOperationAndDeletedAtIsNull(moyen, OperationFrais.TRANSFERT)
+        .filter(f -> f.getPayePar() == PayeurFrais.CELUI_QUI_ENVOIE)
+        .map(f -> frais(montant, f))
+        .orElse(BigDecimal.ZERO);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<RemiseParMoyen> remises(BigDecimal montant, Collection<MoyenPaiement> moyens) {
+    if (montant == null || moyens == null) {
+      return List.of();
+    }
+    return moyens.stream()
+        .map(
+            moyen -> {
+              BigDecimal frais = fraisRemise(moyen, montant);
+              BigDecimal verse = montant.subtract(frais);
+              return RemiseParMoyen.builder()
+                  .moyen(moyen)
+                  .montantBrut(montant)
+                  .frais(frais)
+                  .montantVerse(verse)
+                  .fraisRetraitMembre(
+                      fraisRepository
+                          .findByMoyenAndOperationAndDeletedAtIsNull(moyen, OperationFrais.RETRAIT)
+                          .map(f -> frais(verse, f))
+                          .orElse(BigDecimal.ZERO))
+                  .build();
+            })
+        .toList();
   }
 
   /**

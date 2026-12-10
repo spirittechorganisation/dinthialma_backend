@@ -5,6 +5,7 @@ import com.africa.dinthialma_backend.epargne.codeList.NatureRetrait;
 import com.africa.dinthialma_backend.epargne.codeList.StatutRetrait;
 import com.africa.dinthialma_backend.me.codeList.StatutCotisationDue;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
 import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineType;
@@ -108,6 +109,13 @@ public class MeSummaryResponse {
         description = "Statut de mon membership",
         allowableValues = {"ACTIF", "SUSPENDU", "SORTI"})
     private MembreStatut monStatutMembre;
+
+    @Schema(
+        description =
+            "Mon moyen de réception du jackpot (B57) ; absent = espèces si proposées, sinon le"
+                + " premier moyen proposé",
+        nullable = true)
+    private MoyenPaiement moyenRemisePrefere;
 
     @Schema(description = "Ma position dans l'ordre des jackpots (ROTATIVE)", nullable = true)
     private Integer ordreJackpot;

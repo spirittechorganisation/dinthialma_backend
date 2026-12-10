@@ -131,4 +131,83 @@ class MoyensPaiementIT extends AbstractIntegrationTest {
       TestDataFactory.attendre(api.put(chemin, admin.jeton(), Map.of("taux", 0.80)), 200);
     }
   }
+
+  @Test
+  @DisplayName(
+      "lot 2 : le membre choisit Wave, l'aperçu donne les frais par moyen, la remise retire 1 %,"
+          + " le gestionnaire passe ensuite en espèces ; moyen non proposé refusé")
+  void moyensDeReception() {
+    Utilisateur g = donnees.inscrire("Gestionnaire");
+    Utilisateur awa = donnees.inscrire("Awa");
+    Utilisateur binta = donnees.inscrire("Binta");
+    String tontineId = donnees.creerTontine(g.jeton(), "Remise").path("id").asText();
+    String base = "/v1/tontines/" + tontineId;
+    String awaId = donnees.ajouterMembre(g.jeton(), tontineId, awa.phone()).path("id").asText();
+    String bintaId = donnees.ajouterMembre(g.jeton(), tontineId, binta.phone()).path("id").asText();
+    TestDataFactory.attendre(
+        api.patch(base + "/reglages", g.jeton(), Map.of("moyensRemise", List.of("CASH", "WAVE"))),
+        200);
+    assertThat(api.get(base, g.jeton()).data().path("moyensRemise").toString())
+        .isEqualTo("[\"CASH\",\"WAVE\"]");
+
+    Reponse refuse =
+        api.patch(
+            base + "/membres/" + awaId + "/moyen-remise",
+            awa.jeton(),
+            Map.of("moyen", "ORANGE_MONEY"));
+    assertThat(refuse.code()).isEqualTo("MOYEN_REMISE_NON_ACCEPTE");
+    TestDataFactory.attendre(
+        api.patch(
+            base + "/membres/" + awaId + "/moyen-remise", awa.jeton(), Map.of("moyen", "WAVE")),
+        200);
+    JsonNode resume = api.get("/v1/me/summary", awa.jeton()).data().path("tontines").get(0);
+    assertThat(resume.path("moyenRemisePrefere").asText()).isEqualTo("WAVE");
+
+    donnees.activer(g.jeton(), tontineId);
+    String cycleId = donnees.ouvrirCycle(g.jeton(), tontineId).path("id").asText();
+    for (String membreId : List.of(awaId, bintaId)) {
+      TestDataFactory.attendre(
+          api.post(
+              base + "/cotisations/admin",
+              g.jeton(),
+              Map.of(
+                  "membreId",
+                  membreId,
+                  "cycleId",
+                  cycleId,
+                  "montant",
+                  1000,
+                  "methodePaiement",
+                  "CASH")),
+          201);
+    }
+    String cycle = base + "/cycles/" + cycleId;
+    JsonNode apercu = api.get(cycle + "/remise/apercu", g.jeton()).data();
+    JsonNode wave =
+        StreamSupport.stream(apercu.path("moyensRemise").spliterator(), false)
+            .filter(m -> "WAVE".equals(m.path("moyen").asText()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(wave.path("montantBrut").asInt()).isEqualTo(2000);
+    assertThat(wave.path("frais").asInt()).isEqualTo(20);
+    assertThat(wave.path("montantVerse").asInt()).isEqualTo(1980);
+
+    JsonNode remis =
+        TestDataFactory.attendre(api.put(cycle + "/cloturer", g.jeton(), null), 200).data();
+    JsonNode gagnant = remis.path("gagnants").get(0);
+    assertThat(gagnant.path("membreId").asText()).isEqualTo(awaId);
+    assertThat(gagnant.path("moyenRemise").asText()).isEqualTo("WAVE");
+    assertThat(gagnant.path("fraisRemise").asInt()).isEqualTo(20);
+    assertThat(gagnant.path("montantVerse").asInt()).isEqualTo(1980);
+
+    JsonNode change =
+        TestDataFactory.attendre(
+                api.patch(
+                    cycle + "/gagnants/" + awaId + "/moyen-remise",
+                    g.jeton(),
+                    Map.of("moyen", "CASH")),
+                200)
+            .data();
+    assertThat(change.path("gagnants").get(0).path("montantVerse").asInt()).isEqualTo(2000);
+  }
 }

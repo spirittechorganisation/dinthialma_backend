@@ -169,6 +169,15 @@ public class UpdateTontineRequest {
 
   @Schema(
       description =
+          "Moyens de réception du jackpot proposés aux membres (B57) : CASH, WAVE, ORANGE_MONEY,"
+              + " au moins un. Null = inchangé. Frais à la charge du membre qui reçoit (Wave : 1 % plafonné,"
+              + " retiré du jackpot).",
+      example = "[\"CASH\", \"WAVE\", \"ORANGE_MONEY\"]")
+  @Size(min = 1, max = 3, message = "Entre 1 et 3 moyens de réception")
+  private List<MoyenPaiement> moyensRemise;
+
+  @Schema(
+      description =
           "Numéro Wave de réception des cotisations (B57) ; absent = téléphone du compte du"
               + " gestionnaire. Visible des seuls membres.",
       example = "221770000000",

@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
+import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
 import com.africa.dinthialma_backend.tontine.codeList.ModeRemise;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -42,6 +43,13 @@ public class RemiseApercuResponse {
 
   @Schema(description = "Résultat de chaque option de remise, applicable ou non")
   private List<Option> options;
+
+  @Schema(
+      description =
+          "Somme versée à chaque gagnant selon le moyen de réception proposé (B57), sur la part"
+              + " d'un gagnant avec l'option de remise par défaut : brut, frais retirés (Wave), versé,"
+              + " frais de retrait indicatifs (Orange Money)")
+  private List<RemiseParMoyen> moyensRemise;
 
   @Schema(description = "Membre en retard sur le tour")
   @Getter

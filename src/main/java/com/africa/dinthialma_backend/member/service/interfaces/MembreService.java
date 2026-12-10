@@ -5,6 +5,7 @@ import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.dto.AddMembreRequest;
 import com.africa.dinthialma_backend.member.dto.MembreResponse;
 import com.africa.dinthialma_backend.member.dto.UpdateMembreStatutRequest;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -57,4 +58,12 @@ public interface MembreService {
   MembreResponse updateStatut(
       String keycloakId, UUID tontineId, UUID membreId, UpdateMembreStatutRequest request)
       throws CustomException;
+
+  /**
+   * Moyen de réception préféré du membre (B57, lot 2), appliqué à ses remises : par le membre
+   * lui-même, ou par le gestionnaire (membre sans application). Moyen non proposé par la tontine →
+   * {@code MOYEN_REMISE_NON_ACCEPTE}. Audité.
+   */
+  MembreResponse choisirMoyenRemise(
+      String keycloakId, UUID tontineId, UUID membreId, MoyenPaiement moyen) throws CustomException;
 }

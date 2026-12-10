@@ -3,6 +3,7 @@ package com.africa.dinthialma_backend.member.entity;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.common.base.BaseEntity;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.entity.Tontine;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -84,6 +85,11 @@ public class TontineMembre extends BaseEntity {
   private LocalDateTime soldeLe;
 
   /** Soft delete. */
+  /** Moyen de réception préféré du membre (B57, lot 2) ; null = choix par défaut. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "moyen_remise_prefere", length = 20)
+  private MoyenPaiement moyenRemisePrefere;
+
   @Column(name = "deleted_at")
   private LocalDateTime deletedAt;
 }
