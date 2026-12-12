@@ -1192,7 +1192,8 @@ public class CycleServiceImpl implements CycleService {
     if (!tontine.getMoyensRemiseEffectifs().contains(moyen)) {
       throw new BadRequestException(
           "Ce moyen de réception n'est pas proposé pour cette tontine",
-          ErrorCode.MOYEN_REMISE_NON_ACCEPTE);
+          ErrorCode.MOYEN_REMISE_NON_ACCEPTE,
+          Map.of("moyensAcceptes", tontine.getMoyensRemiseEffectifs()));
     }
     CycleGagnant gagnant =
         cycleGagnantRepository.findByCycle_IdAndDeletedAtIsNull(cycleId).stream()

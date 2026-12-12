@@ -47,9 +47,9 @@ public class AdminRecordCotisationRequest {
 
   @Schema(
       description =
-          "Méthode de paiement – code METHODE_PAIEMENT."
-              + " Exemples : CASH, WAVE, ORANGE_MONEY, FREE_MONEY, PI_SPI."
-              + " Voir GET /v1/code-list/type/METHODE_PAIEMENT.",
+          "Moyen de paiement : CASH, WAVE ou ORANGE_MONEY, parmi les moyens acceptés par le"
+              + " gestionnaire (`moyensPaiement` de la tontine), sinon 400 `METHODE_NON_ACCEPTEE`"
+              + " avec `data.moyensAcceptes` (B57).",
       example = "CASH")
   private String methodePaiement;
 

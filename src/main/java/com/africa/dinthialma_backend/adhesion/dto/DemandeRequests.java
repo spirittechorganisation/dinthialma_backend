@@ -35,7 +35,7 @@ public final class DemandeRequests {
     private Integer ordreJackpot;
   }
 
-  @Schema(description = "Refus d'une demande")
+  @Schema(name = "RefusDemandeAdhesionRequest", description = "Refus d'une demande")
   @Getter
   @Setter
   public static class Refuser {

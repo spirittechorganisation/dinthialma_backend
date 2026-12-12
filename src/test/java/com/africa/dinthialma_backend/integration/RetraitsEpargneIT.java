@@ -487,7 +487,18 @@ class RetraitsEpargneIT extends AbstractIntegrationTest {
             .data();
     assertThat(remis.path("statut").asText()).isEqualTo("REMIS");
     assertThat(remis.path("soldeRestant").asInt()).isEqualTo(6000);
-    assertThat(aRecu(awa, "RETRAIT_REMIS")).isTrue();
+    JsonNode notifRemis =
+        StreamSupport.stream(
+                api.get("/v1/notifications?size=50", awa.jeton())
+                    .data()
+                    .path("content")
+                    .spliterator(),
+                false)
+            .filter(n -> "RETRAIT_REMIS".equals(n.path("type").asText()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(notifRemis.path("tontineId").asText()).isEqualTo(tontineId);
+    assertThat(notifRemis.path("membreId").asText()).isEqualTo(membreId);
 
     String refusee =
         TestDataFactory.attendre(api.post(retraits, awa.jeton(), Map.of("nature", "TOTAL")), 201)

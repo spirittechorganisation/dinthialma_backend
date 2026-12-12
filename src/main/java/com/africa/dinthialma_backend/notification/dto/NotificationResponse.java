@@ -17,7 +17,7 @@ public class NotificationResponse {
   @Schema(description = "UUID de la notification")
   private UUID id;
 
-  @Schema(description = "Type d'événement (13 valeurs, cf. NotificationType)")
+  @Schema(description = "Type d'événement, cf. l'énumération NotificationType")
   private NotificationType type;
 
   @Schema(description = "Titre court", example = "Cotisation validée")

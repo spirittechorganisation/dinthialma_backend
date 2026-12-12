@@ -29,10 +29,12 @@ class MoyensPaiementIT extends AbstractIntegrationTest {
         .orElseThrow();
   }
 
-  private boolean aRecu(Utilisateur u, String type) {
+  private JsonNode notification(Utilisateur u, String type) {
     JsonNode notifs = api.get("/v1/notifications?size=50", u.jeton()).data().path("content");
     return StreamSupport.stream(notifs.spliterator(), false)
-        .anyMatch(n -> type.equals(n.path("type").asText()));
+        .filter(n -> type.equals(n.path("type").asText()))
+        .findFirst()
+        .orElseThrow();
   }
 
   @Test
@@ -65,6 +67,12 @@ class MoyensPaiementIT extends AbstractIntegrationTest {
     String membreId = donnees.ajouterMembre(g.jeton(), tontineId, awa.phone()).path("id").asText();
     assertThat(api.get(base, awa.jeton()).data().path("numeroOrangeMoney").asText())
         .isEqualTo(g.phoneNormalise());
+    // B58 : « Je cotise » porte les moyens, les numéros et la somme à envoyer
+    JsonNode resume = api.get("/v1/me/summary", awa.jeton()).data().path("tontines").get(0);
+    assertThat(resume.path("moyensPaiement")).hasSize(3);
+    assertThat(resume.path("moyensRemise")).hasSize(3);
+    assertThat(resume.path("numeroWave").asText()).isEqualTo(g.phoneNormalise());
+    assertThat(resume.path("montantAEnvoyer").path("ORANGE_MONEY").asInt()).isEqualTo(1008);
 
     // Espèces seulement : un paiement Wave est refusé
     TestDataFactory.attendre(
@@ -100,7 +108,34 @@ class MoyensPaiementIT extends AbstractIntegrationTest {
 
     TestDataFactory.attendre(
         api.patch(base + "/reglages", g.jeton(), Map.of("numeroWave", "221770000099")), 200);
-    assertThat(aRecu(awa, "NUMERO_PAIEMENT_MODIFIE")).isTrue();
+    JsonNode numero = notification(awa, "NUMERO_PAIEMENT_MODIFIE");
+    assertThat(numero.path("tontineId").asText()).isEqualTo(tontineId);
+  }
+
+  @Test
+  @DisplayName(
+      "B58, simulation publique des frais : sans jeton, trois moyens, Wave plafonné ; montant"
+          + " invalide refusé")
+  void simulationDesFrais() {
+    JsonNode s = api.get("/v1/public/frais-paiement/simulation?montant=5000", null).data();
+    assertThat(s.path("montant").asInt()).isEqualTo(5000);
+    assertThat(s.path("montantAEnvoyer").path("ORANGE_MONEY").asInt()).isEqualTo(5040);
+    assertThat(s.path("remise")).hasSize(3);
+    JsonNode wave = s.path("remise").get(1);
+    assertThat(wave.path("moyen").asText()).isEqualTo("WAVE");
+    assertThat(wave.path("frais").asInt()).isEqualTo(50);
+    assertThat(wave.path("montantVerse").asInt()).isEqualTo(4950);
+    assertThat(s.path("remise").get(2).path("fraisRetraitMembre").asInt()).isEqualTo(40);
+
+    JsonNode plafond =
+        api.get("/v1/public/frais-paiement/simulation?montant=1000000&moyens=WAVE", null).data();
+    assertThat(plafond.path("remise")).hasSize(1);
+    assertThat(plafond.path("remise").get(0).path("frais").asInt()).isEqualTo(5000);
+
+    for (String invalide : List.of("", "?montant=0", "?montant=12.5", "?montant=-3")) {
+      Reponse r = api.get("/v1/public/frais-paiement/simulation" + invalide, null);
+      assertThat(r.statut()).as(invalide).isEqualTo(400);
+    }
   }
 
   @Test
@@ -211,6 +246,15 @@ class MoyensPaiementIT extends AbstractIntegrationTest {
                 200)
             .data();
     assertThat(change.path("gagnants").get(0).path("montantVerse").asInt()).isEqualTo(2000);
+
+    // B58 : la notification mène au tour, « Mes jackpots » donne le moyen et la somme versée
+    JsonNode notif = notification(awa, "JACKPOT_DISTRIBUE");
+    assertThat(notif.path("tontineId").asText()).isEqualTo(tontineId);
+    assertThat(notif.path("cycleId").asText()).isEqualTo(cycleId);
+    JsonNode recu = api.get("/v1/me/jackpots", awa.jeton()).data().path("recus").get(0);
+    assertThat(recu.path("moyenRemise").asText()).isEqualTo("CASH");
+    assertThat(recu.path("fraisRemise").asInt()).isZero();
+    assertThat(recu.path("montantVerse").asInt()).isEqualTo(2000);
   }
 
   /** Ligne de moyen dans une liste {@code moyensRemise}. */

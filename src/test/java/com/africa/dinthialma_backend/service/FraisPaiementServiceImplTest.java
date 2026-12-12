@@ -21,6 +21,9 @@ import com.africa.dinthialma_backend.paiement.codeList.OperationFrais;
 import com.africa.dinthialma_backend.paiement.codeList.PayeurFrais;
 import com.africa.dinthialma_backend.paiement.dto.FraisMoyenPaiementResponse;
 import com.africa.dinthialma_backend.paiement.dto.ModifierFraisRequest;
+import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
+import com.africa.dinthialma_backend.paiement.dto.SimulationFraisRequest;
+import com.africa.dinthialma_backend.paiement.dto.SimulationFraisResponse;
 import com.africa.dinthialma_backend.paiement.entity.FraisMoyenPaiement;
 import com.africa.dinthialma_backend.paiement.mapper.FraisPaiementMapper;
 import com.africa.dinthialma_backend.paiement.repository.FraisMoyenPaiementRepository;
@@ -175,6 +178,46 @@ class FraisPaiementServiceImplTest {
         .isEqualByComparingTo("2015");
     assertThat(service.montantsAEnvoyer(null, tous)).isEmpty();
     assertThat(service.montantsAEnvoyer(BigDecimal.TEN, null)).isEmpty();
+  }
+
+  @Test
+  @DisplayName(
+      "B58, simulation : trois moyens par défaut, somme à envoyer et somme versée pour un montant"
+          + " quelconque")
+  void simulationParDefaut() {
+    SimulationFraisRequest request = new SimulationFraisRequest();
+    request.setMontant(new BigDecimal("5000"));
+
+    SimulationFraisResponse r = service.simuler(request);
+
+    assertThat(r.getMontant()).isEqualByComparingTo("5000");
+    assertThat(r.getMontantAEnvoyer())
+        .containsOnlyKeys(MoyenPaiement.CASH, MoyenPaiement.WAVE, MoyenPaiement.ORANGE_MONEY);
+    assertThat(r.getMontantAEnvoyer().get(MoyenPaiement.ORANGE_MONEY)).isEqualByComparingTo("5040");
+    assertThat(r.getMontantAEnvoyer().get(MoyenPaiement.WAVE)).isEqualByComparingTo("5000");
+    assertThat(r.getRemise())
+        .extracting(RemiseParMoyen::getMoyen)
+        .containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE, MoyenPaiement.ORANGE_MONEY);
+    assertThat(r.getRemise().get(1).getFrais()).isEqualByComparingTo("50");
+    assertThat(r.getRemise().get(1).getMontantVerse()).isEqualByComparingTo("4950");
+    assertThat(r.getRemise().get(2).getFraisRetraitMembre()).isEqualByComparingTo("40");
+  }
+
+  @Test
+  @DisplayName(
+      "B58, simulation : moyens choisis, sans doublon, dans l'ordre CASH, WAVE, ORANGE_MONEY")
+  void simulationMoyensChoisis() {
+    SimulationFraisRequest request = new SimulationFraisRequest();
+    request.setMontant(new BigDecimal("12345"));
+    request.setMoyens(List.of(MoyenPaiement.WAVE, MoyenPaiement.CASH, MoyenPaiement.WAVE));
+
+    SimulationFraisResponse r = service.simuler(request);
+
+    assertThat(r.getMontantAEnvoyer()).containsOnlyKeys(MoyenPaiement.CASH, MoyenPaiement.WAVE);
+    assertThat(r.getRemise())
+        .extracting(RemiseParMoyen::getMoyen)
+        .containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE);
+    assertThat(r.getRemise().get(1).getFrais()).isEqualByComparingTo("124");
   }
 
   @Test
