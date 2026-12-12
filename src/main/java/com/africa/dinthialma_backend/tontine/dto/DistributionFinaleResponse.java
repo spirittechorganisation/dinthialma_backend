@@ -1,6 +1,7 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -46,6 +47,13 @@ public class DistributionFinaleResponse {
       example = "92000")
   private BigDecimal totalNet;
 
+  @Schema(
+      description =
+          "Total des frais d'opérateur retirés des parts versées (B57 ; distributions"
+              + " antérieures : 0)",
+      example = "0")
+  private BigDecimal totalFraisRemise;
+
   @Schema(description = "Lignes visibles par l'appelant (toutes, ou la sienne pour un membre)")
   private List<Ligne> lignes;
 
@@ -88,5 +96,24 @@ public class DistributionFinaleResponse {
         description = "Montant remis à la distribution = cotisé − commission − retiré",
         example = "46000")
     private BigDecimal montantNet;
+
+    @Schema(
+        description =
+            "Moyen de réception retenu (B57) ; absent pour un membre soldé ou une distribution"
+                + " antérieure",
+        nullable = true)
+    private MoyenPaiement moyenRemise;
+
+    @Schema(
+        description = "Frais de l'opérateur retirés de la part nette (Wave : 1 % plafonné, B57)",
+        example = "490",
+        nullable = true)
+    private BigDecimal fraisRemise;
+
+    @Schema(
+        description = "Somme versée au membre = montantNet − fraisRemise (B57)",
+        example = "48510",
+        nullable = true)
+    private BigDecimal montantVerse;
   }
 }

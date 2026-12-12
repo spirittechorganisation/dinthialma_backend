@@ -7,6 +7,8 @@ import com.africa.dinthialma_backend.support.ApiClient.Reponse;
 import com.africa.dinthialma_backend.support.TestDataFactory;
 import com.africa.dinthialma_backend.support.TestDataFactory.Utilisateur;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.StreamSupport;
@@ -209,5 +211,110 @@ class MoyensPaiementIT extends AbstractIntegrationTest {
                 200)
             .data();
     assertThat(change.path("gagnants").get(0).path("montantVerse").asInt()).isEqualTo(2000);
+  }
+
+  /** Ligne de moyen dans une liste {@code moyensRemise}. */
+  private static JsonNode moyen(JsonNode moyens, String moyen) {
+    return StreamSupport.stream(moyens.spliterator(), false)
+        .filter(m -> moyen.equals(m.path("moyen").asText()))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
+  @DisplayName(
+      "lot 3 : retrait et répartition finale d'une épargne partent par le moyen préféré, frais"
+          + " Wave retirés ; moyen non proposé refusé ; moyen changé après la distribution")
+  void moyensSurEpargne() {
+    Utilisateur g = donnees.inscrire("Gestionnaire");
+    Utilisateur awa = donnees.inscrire("Awa");
+    Map<String, Object> corps = new HashMap<>();
+    corps.put("tontineType", "EVENEMENTIELLE");
+    corps.put("rythmeIntervalle", 1);
+    corps.put("rythmeUnite", "JOUR");
+    corps.put("montantLibre", true);
+    corps.put("dateDebut", LocalDate.now().toString());
+    corps.put("dateEcheance", LocalDate.now().plusDays(1).toString());
+    corps.put("regleRetrait", "LIBRE");
+    corps.put("moyensRemise", List.of("CASH", "WAVE"));
+    String tontineId = donnees.creerTontine(g.jeton(), "Épargne Wave", corps).path("id").asText();
+    String base = "/v1/tontines/" + tontineId;
+    String awaId = donnees.ajouterMembre(g.jeton(), tontineId, awa.phone()).path("id").asText();
+    TestDataFactory.attendre(
+        api.patch(
+            base + "/membres/" + awaId + "/moyen-remise", awa.jeton(), Map.of("moyen", "WAVE")),
+        200);
+    donnees.activer(g.jeton(), tontineId);
+    String cycleId =
+        api.get(base + "/cycles?size=10", g.jeton())
+            .data()
+            .path("content")
+            .get(0)
+            .path("id")
+            .asText();
+    TestDataFactory.attendre(
+        api.post(
+            base + "/cotisations/admin",
+            g.jeton(),
+            Map.of(
+                "membreId",
+                awaId,
+                "cycleId",
+                cycleId,
+                "montant",
+                10000,
+                "methodePaiement",
+                "CASH")),
+        201);
+
+    Reponse refuse =
+        api.post(
+            base + "/retraits/admin",
+            g.jeton(),
+            Map.of(
+                "membreId",
+                awaId,
+                "nature",
+                "PARTIEL",
+                "montant",
+                2000,
+                "methodePaiement",
+                "ORANGE_MONEY"));
+    assertThat(refuse.code()).isEqualTo("MOYEN_REMISE_NON_ACCEPTE");
+    JsonNode retrait =
+        TestDataFactory.attendre(
+                api.post(
+                    base + "/retraits/admin",
+                    g.jeton(),
+                    Map.of("membreId", awaId, "nature", "PARTIEL", "montant", 2000)),
+                201)
+            .data();
+    assertThat(retrait.path("methodePaiement").asText()).isEqualTo("WAVE");
+    assertThat(retrait.path("fraisRemise").asInt()).isEqualTo(20);
+    assertThat(retrait.path("montantVerse").asInt()).isEqualTo(1980);
+    assertThat(retrait.path("soldeRestant").asInt()).isEqualTo(8000);
+
+    JsonNode solde = api.get(base + "/membres/" + awaId + "/solde", awa.jeton()).data();
+    assertThat(solde.path("moyenRemise").asText()).isEqualTo("WAVE");
+    assertThat(moyen(solde.path("moyensRemise"), "WAVE").path("montantVerse").asInt())
+        .isEqualTo(7920);
+
+    TestDataFactory.attendre(api.put(base + "/cloturer", g.jeton(), Map.of("forcer", true)), 200);
+    JsonNode ligne = api.get(base + "/distribution", awa.jeton()).data().path("lignes").get(0);
+    assertThat(ligne.path("montantNet").asInt()).isEqualTo(8000);
+    assertThat(ligne.path("moyenRemise").asText()).isEqualTo("WAVE");
+    assertThat(ligne.path("fraisRemise").asInt()).isEqualTo(80);
+    assertThat(ligne.path("montantVerse").asInt()).isEqualTo(7920);
+
+    JsonNode change =
+        TestDataFactory.attendre(
+                api.patch(
+                    base + "/distribution/" + awaId + "/moyen-remise",
+                    g.jeton(),
+                    Map.of("moyen", "CASH")),
+                200)
+            .data();
+    assertThat(change.path("totalFraisRemise").asInt()).isZero();
+    assertThat(change.path("lignes").get(0).path("montantVerse").asInt()).isEqualTo(8000);
   }
 }

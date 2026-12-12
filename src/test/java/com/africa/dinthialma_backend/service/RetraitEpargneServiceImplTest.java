@@ -42,6 +42,9 @@ import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.codeList.RegleRetrait;
 import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
@@ -93,6 +96,7 @@ class RetraitEpargneServiceImplTest {
   @Mock private NotificationService notificationService;
   @Mock private WhatsappService whatsappService;
   @Mock private RepriseService repriseService;
+  @Mock private FraisPaiementService fraisPaiementService;
 
   @Spy private Clock horloge = Clock.fixed(MAINTENANT.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
 
@@ -139,6 +143,7 @@ class RetraitEpargneServiceImplTest {
     }
     cotise(membreAwa, "46000");
     cotise(membreBinta, "42000");
+    lenient().when(fraisPaiementService.fraisRemise(any(), any())).thenReturn(BigDecimal.ZERO);
     lenient()
         .when(retraitRepository.save(any()))
         .thenAnswer(
@@ -920,6 +925,140 @@ class RetraitEpargneServiceImplTest {
       assertThat(a.getMotifAnnulation()).isEqualTo("Distribution finale faite");
       verify(auditService)
           .log(gestionnaire, "retraits_epargne", a.getId(), "statut", "ACCEPTE", "ANNULE");
+    }
+  }
+
+  @Nested
+  @DisplayName("B57 lot 3 : moyen de remise et frais de l'opérateur")
+  class MoyenEtFrais {
+
+    @Test
+    @DisplayName(
+        "saisie par Wave : frais retirés de la somme versée, solde diminué du montant brut,"
+            + " notification avec la somme versée")
+    void wave() throws Exception {
+      when(fraisPaiementService.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("10000")))
+          .thenReturn(new BigDecimal("100"));
+      RetraitRequests.Saisir req = saisie(membreAwa, NatureRetrait.PARTIEL, "10000", null);
+      req.setMethodePaiement(" WAVE ");
+
+      RetraitEpargneResponse r = service.enregistrer(kc, tontine.getId(), req);
+
+      assertThat(r.getMethodePaiement()).isEqualTo("WAVE");
+      assertThat(r.getMontant()).isEqualByComparingTo("10000");
+      assertThat(r.getFraisRemise()).isEqualByComparingTo("100");
+      assertThat(r.getMontantVerse()).isEqualByComparingTo("9900");
+      assertThat(r.getSoldeRestant()).isEqualByComparingTo("36000");
+      verify(notificationService)
+          .notify(
+              eq(awa.getId()),
+              eq(NotificationType.RETRAIT_REMIS),
+              any(),
+              contains("9900 FCFA par Wave (100 F de frais)"),
+              eq(tontine.getId()),
+              any());
+    }
+
+    @Test
+    @DisplayName("sans moyen : préféré du membre s'il est proposé, sinon espèces")
+    void moyenParDefaut() throws Exception {
+      membreAwa.setMoyenRemisePrefere(MoyenPaiement.ORANGE_MONEY);
+      RetraitRequests.Saisir req = saisie(membreAwa, NatureRetrait.PARTIEL, "10000", null);
+      req.setMethodePaiement(null);
+      assertThat(service.enregistrer(kc, tontine.getId(), req).getMethodePaiement())
+          .isEqualTo("ORANGE_MONEY");
+
+      RetraitRequests.Saisir binta = saisie(membreBinta, NatureRetrait.PARTIEL, "5000", null);
+      binta.setMethodePaiement(" ");
+      RetraitEpargneResponse r = service.enregistrer(kc, tontine.getId(), binta);
+      assertThat(r.getMethodePaiement()).isEqualTo("CASH");
+      assertThat(r.getMontantVerse()).isEqualByComparingTo("5000");
+    }
+
+    @Test
+    @DisplayName(
+        "moyen non proposé ou hors B57 (FREE_MONEY) → 400 MOYEN_REMISE_NON_ACCEPTE, rien n'est"
+            + " enregistré")
+    void moyenRefuse() {
+      tontine.setMoyensRemise(List.of(MoyenPaiement.CASH));
+      RetraitRequests.Saisir wave = saisie(membreAwa, NatureRetrait.PARTIEL, "10000", null);
+      wave.setMethodePaiement("WAVE");
+      code(
+          () -> service.enregistrer(kc, tontine.getId(), wave), ErrorCode.MOYEN_REMISE_NON_ACCEPTE);
+      RetraitRequests.Saisir free = saisie(membreAwa, NatureRetrait.PARTIEL, "10000", null);
+      free.setMethodePaiement("FREE_MONEY");
+      code(
+          () -> service.enregistrer(kc, tontine.getId(), free), ErrorCode.MOYEN_REMISE_NON_ACCEPTE);
+      verify(retraitRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("remise d'une demande par Wave : frais et somme versée enregistrés")
+    void remiseDemande() throws Exception {
+      RetraitEpargne demande = retrait(membreAwa, NatureRetrait.PARTIEL, StatutRetrait.DEMANDE);
+      demande.setMethodePaiement(null);
+      when(fraisPaiementService.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("10000")))
+          .thenReturn(new BigDecimal("100"));
+      RetraitRequests.Remettre req = new RetraitRequests.Remettre();
+      req.setMethodePaiement("WAVE");
+
+      service.remettreDemande(kc, tontine.getId(), demande.getId(), req);
+
+      assertThat(demande.getMethodePaiement()).isEqualTo("WAVE");
+      assertThat(demande.getFraisRemise()).isEqualByComparingTo("100");
+      assertThat(demande.getMontantVerse()).isEqualByComparingTo("9900");
+    }
+
+    @Test
+    @DisplayName("solde : moyen par défaut et somme versée par moyen pour tout le solde")
+    void solde() throws Exception {
+      membreAwa.setMoyenRemisePrefere(MoyenPaiement.WAVE);
+      List<RemiseParMoyen> remises =
+          List.of(
+              RemiseParMoyen.builder()
+                  .moyen(MoyenPaiement.WAVE)
+                  .montantBrut(new BigDecimal("46000"))
+                  .frais(new BigDecimal("460"))
+                  .montantVerse(new BigDecimal("45540"))
+                  .fraisRetraitMembre(BigDecimal.ZERO)
+                  .build());
+      when(fraisPaiementService.remises(
+              new BigDecimal("46000"), tontine.getMoyensRemiseEffectifs()))
+          .thenReturn(remises);
+
+      SoldeEpargneResponse s = service.solde(kc, tontine.getId(), membreAwa.getId());
+
+      assertThat(s.getMoyenRemise()).isEqualTo(MoyenPaiement.WAVE);
+      assertThat(s.getMoyensRemise()).isEqualTo(remises);
+    }
+
+    @Test
+    @DisplayName("solde nul : aucune somme versée calculée")
+    void soldeNul() throws Exception {
+      dejaRetire(membreAwa, "46000");
+
+      SoldeEpargneResponse s = service.solde(kc, tontine.getId(), membreAwa.getId());
+
+      assertThat(s.getMoyensRemise()).isEmpty();
+      verify(fraisPaiementService, never()).remises(any(), any());
+    }
+
+    @Test
+    @DisplayName("export CSV : frais de transfert et somme versée en fin de ligne")
+    void export() throws Exception {
+      RetraitEpargne r = retrait(membreAwa, NatureRetrait.PARTIEL, StatutRetrait.REMIS);
+      r.setMethodePaiement("WAVE");
+      r.setFraisRemise(new BigDecimal("100"));
+      r.setMontantVerse(new BigDecimal("9900"));
+      RetraitEpargne ancien = retrait(membreBinta, NatureRetrait.PARTIEL, StatutRetrait.REMIS);
+      when(retraitRepository.findPourExport(tontine.getId())).thenReturn(List.of(r, ancien));
+
+      String csv =
+          new String(
+              service.exporter(kc, tontine.getId(), "csv").contenu(), StandardCharsets.UTF_8);
+
+      assertThat(csv).contains("Frais de transfert (FCFA);Versé (FCFA)");
+      assertThat(csv).contains(";100;9900");
     }
   }
 }

@@ -1905,6 +1905,60 @@ class CycleServiceImplTest {
       assertThat(r.getDistributionParMembre().get(0).getMontantNet()).isEqualByComparingTo("8000");
       assertThat(r.getMontantNet()).isEqualByComparingTo("8000");
     }
+
+    @Test
+    @DisplayName(
+        "B57 lot 3 : part versée par le moyen préféré, frais retirés ; membre soldé sans moyen"
+            + " ; notification avec la somme versée")
+    void moyenEtFrais() throws Exception {
+      List<TontineMembre> m = membresActifs(2);
+      TontineMembre awa = m.get(0);
+      TontineMembre binta = m.get(1);
+      awa.setMoyenRemisePrefere(MoyenPaiement.WAVE);
+      binta.setSoldeLe(LocalDateTime.now().minusDays(1));
+      CycleTontine c = cycleConnu(1, CycleStatut.EN_COURS);
+      c.setDateFin(LocalDate.now());
+      when(cycleRepository.findByTontine_IdAndDeletedAtIsNullOrderByNumeroCycleAsc(tontine.getId()))
+          .thenReturn(List.of(c));
+      when(cotisationRepository.findByTontine_IdAndStatutAndDeletedAtIsNull(
+              tontine.getId(), CotisationStatut.VALIDE))
+          .thenReturn(
+              List.of(
+                  cotisation(awa, c, CotisationStatut.VALIDE, "50000"),
+                  cotisation(binta, c, CotisationStatut.VALIDE, "8000")));
+      when(retraitRepository.sumRemisGroupByMembre(tontine.getId()))
+          .thenReturn(List.<Object[]>of(new Object[] {binta.getId(), new BigDecimal("8000")}));
+      when(fraisPaiementService.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("50000")))
+          .thenReturn(new BigDecimal("500"));
+
+      CycleResponse r = service.closeCycle(kc, tontine.getId(), c.getId());
+
+      Map<UUID, CycleResponse.MembreDistributionInfo> parts =
+          r.getDistributionParMembre().stream()
+              .collect(Collectors.toMap(CycleResponse.MembreDistributionInfo::getMembreId, d -> d));
+      assertThat(parts.get(awa.getId()).getMoyenRemise()).isEqualTo(MoyenPaiement.WAVE);
+      assertThat(parts.get(awa.getId()).getFraisRemise()).isEqualByComparingTo("500");
+      assertThat(parts.get(awa.getId()).getMontantVerse()).isEqualByComparingTo("49500");
+      assertThat(parts.get(binta.getId()).getMoyenRemise()).isNull();
+      assertThat(parts.get(binta.getId()).getMontantVerse()).isEqualByComparingTo("0");
+
+      ArgumentCaptor<List<DistributionEvenementielle>> lignes = ArgumentCaptor.forClass(List.class);
+      verify(distributionRepository).saveAll(lignes.capture());
+      assertThat(lignes.getValue())
+          .filteredOn(d -> d.getMoyenRemise() == MoyenPaiement.WAVE)
+          .singleElement()
+          .satisfies(d -> assertThat(d.getMontantVerse()).isEqualByComparingTo("49500"));
+      verify(notificationService)
+          .notify(
+              eq(awa.getUser().getId()),
+              eq(NotificationType.DISTRIBUTION_FINALE),
+              any(),
+              contains("49500 FCFA par Wave (500 F de frais)"),
+              eq(tontine.getId()),
+              any());
+      verify(whatsappService)
+          .sendDistributionFinale(eq(awa.getUser().getPhone()), any(), eq("49500"), eq("50000"));
+    }
   }
 
   @Nested

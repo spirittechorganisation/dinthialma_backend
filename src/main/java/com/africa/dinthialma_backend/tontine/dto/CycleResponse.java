@@ -211,5 +211,24 @@ public class CycleResponse {
                 + " soldé)",
         example = "49000")
     private BigDecimal montantNet;
+
+    @Schema(
+        description =
+            "Moyen de réception retenu (B57) ; absent pour un membre soldé ou une distribution"
+                + " antérieure",
+        nullable = true)
+    private MoyenPaiement moyenRemise;
+
+    @Schema(
+        description = "Frais de l'opérateur retirés de la part nette (Wave : 1 % plafonné, B57)",
+        example = "490",
+        nullable = true)
+    private BigDecimal fraisRemise;
+
+    @Schema(
+        description = "Somme versée au membre = montantNet − fraisRemise (B57)",
+        example = "48510",
+        nullable = true)
+    private BigDecimal montantVerse;
   }
 }

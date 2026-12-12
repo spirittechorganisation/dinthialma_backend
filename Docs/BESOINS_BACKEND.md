@@ -67,7 +67,7 @@
 | B53 | Session longue par appareil de confiance (jeton hors ligne, PIN par appareil) | Connexion, Code secret, Paramètres | P1 — **fait** (V046, dans `main`, à mettre en production) |
 | B54 | Petites suites de FR29 : champ `montant` dans la notification `RETRAIT_REMIS`, `soldeLe` dans `recap/{cycleId}` | Alertes, Récap tour | P2 — **à faire** (0,25 j, voir 7.5) |
 | B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **à faire** (0,25 j, voir 7.5) |
-| B57 | Moyens de paiement des cotisations et de réception du jackpot, choisis par le gestionnaire ; frais des opérateurs | Créer, Payer, Encaisser, Remise, Réglages | P1 — lots 1 et 2 **faits** (V050, V051, branche `feature/b57-moyens-paiement`, à mettre en production) ; lot 3 épargne **à faire** (voir 7.6) |
+| B57 | Moyens de paiement des cotisations et de réception du jackpot, choisis par le gestionnaire ; frais des opérateurs | Créer, Payer, Encaisser, Remise, Réglages | P1 — lots 1, 2 et 3 **faits** (V050, V051, V052, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.6) |
 | B56 | Règles d'abandon déclarées à la création : remboursement à la clôture ou immédiat, commission de retrait, tour de remboursement en rotative | Créer, Réglages, Membres, Retraits, Clôture | P1 — **spécifié** (2026-11-28, voir 7.4) ; `regleRetrait` figée hors BROUILLON **faite** (branche `feature/b41-lot2-affichage-reprise`) ; lots 1 et 2 **à faire** |
 
 ---
@@ -1035,6 +1035,13 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 
 - **Reprise de la place d'un membre sorti** (nouveau membre ou gestionnaire) : **hors B56**, reportée à B35 (décision du 2026-11-28) ; règle habituelle notée dans B35 : le remplaçant ne rattrape pas les cotisations passées, et le membre sorti est remboursé sur le jackpot du remplaçant.
 - **Dépendances** : B42 (retraits, solde), B43 (distribution de tous les membres), B33 lot 4 (points en suspens de la clôture) ; B27 / B29 pour une vraie caisse plus tard (la part « tontine » sera alors un mouvement de caisse).
+- **Lot 3 — fait le 2026-12-11, à mettre en production** (V052). Même règle que le jackpot pour tout argent remis d'une épargne :
+  - **Retraits** (`POST /retraits/admin`, `PUT /retraits/{id}/remettre`) : `methodePaiement` **facultatif** ; fourni, il doit être parmi `moyensRemise` (sinon 400 `MOYEN_REMISE_NON_ACCEPTE`, `data.moyensAcceptes` ; un ancien code comme `FREE_MONEY` est refusé) ; absent : moyen préféré du membre, sinon espèces, sinon le premier proposé. `RetraitEpargneResponse` : `fraisRemise` (Wave 1 % arrondi au franc supérieur, plafonné ; espèces et OM : 0) et `montantVerse` = montant − frais ; **le solde baisse du montant brut**. Notification `RETRAIT_REMIS` in-app avec la somme versée et le moyen ; export CSV : `Frais de transfert (FCFA)` et `Versé (FCFA)` en fin de ligne.
+  - **Solde** (`GET /membres/{id}/solde`) : `moyenRemise` appliqué par défaut et `moyensRemise[]` (brut, frais, versé, retrait OM indicatif) pour un retrait de tout le solde.
+  - **Répartition finale** : chaque part reçoit `moyenRemise` (préféré, sinon espèces…), `fraisRemise`, `montantVerse` (membre soldé : sans moyen) ; dans `CycleResponse.distributionParMembre`, `GET /distribution` (+ `totalFraisRemise`) ; notifications in-app et WhatsApp avec la somme versée.
+  - `PATCH /v1/tontines/{id}/distribution/{membreId}/moyen-remise` `{moyen}` (gestionnaire) : frais recalculés sur la part nette, audité.
+  - **Écarts assumés** : la demande du membre ne porte pas de moyen (son préféré s'applique à la remise) ; le WhatsApp `RETRAIT_REMIS` garde le montant brut ; aperçu d'un retrait partiel : le front calcule depuis `GET /v1/public/frais-paiement` ; `/me/jackpots` et `/me/activite` gardent le montant net ; lignes antérieures à V052 : moyen, frais et versé vides.
+  - Tests : `RetraitEpargneServiceImplTest.MoyenEtFrais`, `DistributionServiceImplTest`, `CycleServiceImplTest.DistributionAvecRetraits#moyenEtFrais`, IT `MoyensPaiementIT#moyensSurEpargne` (non exécuté : Docker arrêté).
 - **Découpage proposé** : lot 1 règles à la création + commission sur les retraits événementiels + part « tontine » dans la distribution finale (2 à 3 j) · lot 2 abandon en rotative : tour de remboursement à montants par membre, tours sans bénéficiaire retirés, montant dû, points en suspens, marqué remboursé, part « tontine » (4 à 5 j, à réestimer : le montant variable par membre touche cotisations, récaps, rappels et jackpot prévu).
 
 ### 7.5 Petites suites (B54, B55)
@@ -1089,19 +1096,41 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 - **Côté front, une fois l'API disponible** (rappel, hors périmètre backend) : écran de l'assistant « Comment les membres paient ? » (moyens de cotisation et de réception, exemples de frais calculés), tuiles dans le récapitulatif ; écran Payer limité aux moyens acceptés, avec le numéro du gestionnaire et la somme exacte pour OM ; choix du membre et montant versé à la remise ; fiche et réglages de la tontine.
 
 - **Dépendances** : B16 (aperçu d'invitation), B33 (remise du jackpot), B42 / B56 (retraits et répartition finale).
-- **Lot 1 — fait le 2026-12-09, à mettre en production** (V050). **Décisions (2026-12-08)** : les numéros de réception du gestionnaire restent **modifiables à tout moment** (`PATCH /reglages`), les membres actifs sont **prévenus** (`NUMERO_PAIEMENT_MODIFIE`, in-app) ; le référentiel des frais est une **table**, lisible par tous (`GET /v1/public/frais-paiement`) et modifiable par le SUPER_ADMIN (`PUT /v1/admin/frais-paiement/{id}`).
-  - `CreateTontineRequest` / `UpdateTontineRequest` / `PATCH /reglages` : `moyensPaiement` (au moins un, ordre normalisé, défaut les trois ; figés hors BROUILLON → 400 `MOYENS_NON_MODIFIABLES`, même liste acceptée), `numeroWave`, `numeroOrangeMoney` (normalisés, 8 à 15 chiffres ; absents = téléphone du gestionnaire).
-  - `TontineResponse` : `moyensPaiement`, numéros effectifs (si le moyen est accepté ; masqués hors membres et gestionnaire), `montantAEnvoyer` par moyen (cotisation, + frais de retrait OM arrondis au franc supérieur ; absent si le montant est libre) ; aperçu d'invitation : `moyensPaiement` sans numéro.
-  - Déclaration, saisie et correction d'une cotisation : moyen hors liste → 400 `METHODE_NON_ACCEPTEE` (`data.moyensAcceptes`) ; le montant enregistré reste la cotisation.
-  - Tontines existantes : `CASH` seul (V050), numéros vides (= téléphone du gestionnaire).
-  - **Écarts assumés** : `montantAEnvoyer` n'est renvoyé que dans les réponses de `/v1/tontines` (pas encore dans `/me/summary`) ; montant libre : le front calcule à partir de `GET /v1/public/frais-paiement` ; la notification de nouveau numéro est in-app seulement.
-  - Tests : `FraisPaiementServiceImplTest`, `TontineServiceImplTest.MoyensDePaiement`, `CotisationServiceImplTest.MoyensAcceptes`, IT `MoyensPaiementIT`.
-- **Lot 2 — fait le 2026-12-09, à mettre en production** (V051). **Décisions (2026-12-09)** : le moyen de réception **préféré du membre** s'applique d'office à la remise, et le gestionnaire peut le **changer après** pour un gagnant ; sans choix, **espèces si proposées**, sinon le premier moyen proposé ; les frais Wave s'appliquent **aussi aux compléments** de régularisation (B33).
-  - `moyensRemise` dans la création, `PUT` (BROUILLON) et `PATCH /reglages` (figés hors BROUILLON, `MOYENS_NON_MODIFIABLES`), `TontineResponse` et l'aperçu d'invitation ; tontines existantes : les trois (V051).
-  - `PATCH /v1/tontines/{id}/membres/{membreId}/moyen-remise` `{moyen}` : le membre lui-même, ou le gestionnaire (membre sans application) ; hors `moyensRemise` → 400 `MOYEN_REMISE_NON_ACCEPTE` ; `MembreResponse.moyenRemisePrefere`, `/me/summary` : `moyenRemisePrefere`.
-  - Remise (clôture, remise automatique, `TOUS_PAYES`, désignation MANUEL / HYBRIDE) : chaque gagnant reçoit `moyenRemise`, `fraisRemise` (Wave : 1 % arrondi au franc supérieur, plafonné à 5 000 F ; espèces et OM : 0) et `montantVerse` = `montantRecu` − frais ; la notification `JACKPOT_DISTRIBUE` donne la somme versée et le moyen.
-  - `PATCH …/cycles/{cycleId}/gagnants/{membreId}/moyen-remise` (gestionnaire) : frais recalculés sur le montant reçu, compléments compris.
-  - Aperçu de remise : `moyensRemise[]` (`moyen`, `montantBrut`, `frais`, `montantVerse`, `fraisRetraitMembre` : 0,8 % indicatif pour OM) sur la part d'un gagnant avec l'option par défaut.
-  - **Écarts assumés** : la requête de clôture ne prend pas le moyen (les gagnants ne sont connus qu'à la clôture en ROTATION / ALEATOIRE) : préféré appliqué puis modifiable ; un changement de moyen recalcule les frais sur le total reçu en une fois ; les remises antérieures à V051 gardent `moyenRemise`, `fraisRemise` et `montantVerse` vides ; le WhatsApp d'annonce des gagnants garde le montant brut.
-  - Tests : `FraisPaiementServiceImplTest`, `CycleServiceImplTest.RemiseAutomatique`, `RemiseServiceImplTest`, `MembreServiceImplTest.MoyenRemise`, `TontineServiceImplTest.MoyensDePaiement`, IT `MoyensPaiementIT#moyensDeReception`.
+- **Lot 1 — fait le 2026-12-09, à mettre en production** (V050). **Décisions (2026-12-08)** : les numéros de réception du gestionnaire restent **modifiables à tout moment** (`PATCH /reglages`), les membres actifs sont **prévenus** (`NUMERO_PAIEMENT_MODIFIE`, in-app) ; le référentiel des frais est une **table**, lisible par tous (`GET /v1/public/frais-paiement`) et modifiable par le SUPER_ADMIN (`PUT /v1/admin/frais-paiement/{id}`).
+
+  - `CreateTontineRequest` / `UpdateTontineRequest` / `PATCH /reglages` : `moyensPaiement` (au moins un, ordre normalisé, défaut les trois ; figés hors BROUILLON → 400 `MOYENS_NON_MODIFIABLES`, même liste acceptée), `numeroWave`, `numeroOrangeMoney` (normalisés, 8 à 15 chiffres ; absents = téléphone du gestionnaire).
+
+  - `TontineResponse` : `moyensPaiement`, numéros effectifs (si le moyen est accepté ; masqués hors membres et gestionnaire), `montantAEnvoyer` par moyen (cotisation, + frais de retrait OM arrondis au franc supérieur ; absent si le montant est libre) ; aperçu d'invitation : `moyensPaiement` sans numéro.
+
+  - Déclaration, saisie et correction d'une cotisation : moyen hors liste → 400 `METHODE_NON_ACCEPTEE` (`data.moyensAcceptes`) ; le montant enregistré reste la cotisation.
+
+  - Tontines existantes : `CASH` seul (V050), numéros vides (= téléphone du gestionnaire).
+
+  - **Écarts assumés** : `montantAEnvoyer` n'est renvoyé que dans les réponses de `/v1/tontines` (pas encore dans `/me/summary`) ; montant libre : le front calcule à partir de `GET /v1/public/frais-paiement` ; la notification de nouveau numéro est in-app seulement.
+
+  - Tests : `FraisPaiementServiceImplTest`, `TontineServiceImplTest.MoyensDePaiement`, `CotisationServiceImplTest.MoyensAcceptes`, IT `MoyensPaiementIT`.
+
+- **Lot 2 — fait le 2026-12-09, à mettre en production** (V051). **Décisions (2026-12-09)** : le moyen de réception **préféré du membre** s'applique d'office à la remise, et le gestionnaire peut le **changer après** pour un gagnant ; sans choix, **espèces si proposées**, sinon le premier moyen proposé ; les frais Wave s'appliquent **aussi aux compléments** de régularisation (B33).
+
+  - `moyensRemise` dans la création, `PUT` (BROUILLON) et `PATCH /reglages` (figés hors BROUILLON, `MOYENS_NON_MODIFIABLES`), `TontineResponse` et l'aperçu d'invitation ; tontines existantes : les trois (V051).
+
+  - `PATCH /v1/tontines/{id}/membres/{membreId}/moyen-remise` `{moyen}` : le membre lui-même, ou le gestionnaire (membre sans application) ; hors `moyensRemise` → 400 `MOYEN_REMISE_NON_ACCEPTE` ; `MembreResponse.moyenRemisePrefere`, `/me/summary` : `moyenRemisePrefere`.
+
+  - Remise (clôture, remise automatique, `TOUS_PAYES`, désignation MANUEL / HYBRIDE) : chaque gagnant reçoit `moyenRemise`, `fraisRemise` (Wave : 1 % arrondi au franc supérieur, plafonné à 5 000 F ; espèces et OM : 0) et `montantVerse` = `montantRecu` − frais ; la notification `JACKPOT_DISTRIBUE` donne la somme versée et le moyen.
+
+  - `PATCH …/cycles/{cycleId}/gagnants/{membreId}/moyen-remise` (gestionnaire) : frais recalculés sur le montant reçu, compléments compris.
+
+  - Aperçu de remise : `moyensRemise[]` (`moyen`, `montantBrut`, `frais`, `montantVerse`, `fraisRetraitMembre` : 0,8 % indicatif pour OM) sur la part d'un gagnant avec l'option par défaut.
+
+  - **Écarts assumés** : la requête de clôture ne prend pas le moyen (les gagnants ne sont connus qu'à la clôture en ROTATION / ALEATOIRE) : préféré appliqué puis modifiable ; un changement de moyen recalcule les frais sur le total reçu en une fois ; les remises antérieures à V051 gardent `moyenRemise`, `fraisRemise` et `montantVerse` vides ; le WhatsApp d'annonce des gagnants garde le montant brut.
+
+  - Tests : `FraisPaiementServiceImplTest`, `CycleServiceImplTest.RemiseAutomatique`, `RemiseServiceImplTest`, `MembreServiceImplTest.MoyenRemise`, `TontineServiceImplTest.MoyensDePaiement`, IT `MoyensPaiementIT#moyensDeReception`.
+
+- **Lot 3 — fait le 2026-12-11, à mettre en production** (V052). Même règle que le jackpot pour tout argent remis d'une épargne :
+  - **Retraits** (`POST /retraits/admin`, `PUT /retraits/{id}/remettre`) : `methodePaiement` **facultatif** ; fourni, il doit être parmi `moyensRemise` (sinon 400 `MOYEN_REMISE_NON_ACCEPTE`, `data.moyensAcceptes` ; un ancien code comme `FREE_MONEY` est refusé) ; absent : moyen préféré du membre, sinon espèces, sinon le premier proposé. `RetraitEpargneResponse` : `fraisRemise` (Wave 1 % arrondi au franc supérieur, plafonné ; espèces et OM : 0) et `montantVerse` = montant − frais ; **le solde baisse du montant brut**. Notification `RETRAIT_REMIS` in-app avec la somme versée et le moyen ; export CSV : `Frais de transfert (FCFA)` et `Versé (FCFA)` en fin de ligne.
+  - **Solde** (`GET /membres/{id}/solde`) : `moyenRemise` appliqué par défaut et `moyensRemise[]` (brut, frais, versé, retrait OM indicatif) pour un retrait de tout le solde.
+  - **Répartition finale** : chaque part reçoit `moyenRemise` (préféré, sinon espèces…), `fraisRemise`, `montantVerse` (membre soldé : sans moyen) ; dans `CycleResponse.distributionParMembre`, `GET /distribution` (+ `totalFraisRemise`) ; notifications in-app et WhatsApp avec la somme versée.
+  - `PATCH /v1/tontines/{id}/distribution/{membreId}/moyen-remise` `{moyen}` (gestionnaire) : frais recalculés sur la part nette, audité.
+  - **Écarts assumés** : la demande du membre ne porte pas de moyen (son préféré s'applique à la remise) ; le WhatsApp `RETRAIT_REMIS` garde le montant brut ; aperçu d'un retrait partiel : le front calcule depuis `GET /v1/public/frais-paiement` ; `/me/jackpots` et `/me/activite` gardent le montant net ; lignes antérieures à V052 : moyen, frais et versé vides.
+  - Tests : `RetraitEpargneServiceImplTest.MoyenEtFrais`, `DistributionServiceImplTest`, `CycleServiceImplTest.DistributionAvecRetraits#moyenEtFrais`, IT `MoyensPaiementIT#moyensSurEpargne` (non exécuté : Docker arrêté).
 - **Découpage proposé** : lot 1 moyens de cotisation (champs, numéros du gestionnaire, contrôle, référentiel, `montantAEnvoyer`) · lot 2 moyens de réception (champs, choix du membre, frais à la remise, aperçu) · lot 3 épargne (retraits et répartition finale).

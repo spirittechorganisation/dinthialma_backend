@@ -5,6 +5,7 @@ import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
 import com.africa.dinthialma_backend.common.util.RequestHeaderParser;
+import com.africa.dinthialma_backend.paiement.dto.ChoisirMoyenRequest;
 import com.africa.dinthialma_backend.tontine.codeList.RoleFiltreTontine;
 import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
 import com.africa.dinthialma_backend.tontine.dto.ChangerOrdreBeneficiaireRequest;
@@ -286,6 +287,32 @@ public class TontineController {
             Constants.Message.SUCCESS_BODY,
             Constants.Status.OK,
             ResponseMessageConstants.DISTRIBUTION_SUCCESS,
+            response));
+  }
+
+  @PatchMapping("/{id}/distribution/{membreId}/moyen-remise")
+  @Operation(
+      summary = "Changer le moyen de réception d'un membre à la répartition finale",
+      description =
+          "🔒 Rôles : créateur de la tontine, SUPER_ADMIN. Après la distribution finale, à la"
+              + " demande du membre : frais de l'opérateur recalculés sur sa part nette et somme"
+              + " versée mise à jour (B57). Moyen non proposé → 400 `MOYEN_REMISE_NON_ACCEPTE` ;"
+              + " membre sans part → 404 ; distribution pas faite → 404"
+              + " `DISTRIBUTION_NON_FAITE`. Réponse : la répartition relue.")
+  public ResponseEntity<CustomResponse> changerMoyenRemiseDistribution(
+      @PathVariable UUID id,
+      @PathVariable UUID membreId,
+      @RequestBody @Valid ChoisirMoyenRequest request,
+      HttpServletRequest httpRequest)
+      throws CustomException {
+    DistributionFinaleResponse response =
+        distributionService.changerMoyenRemise(
+            headerParser.extractKeycloakId(httpRequest), id, membreId, request.getMoyen());
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MOYEN_REMISE_UPDATED,
             response));
   }
 
