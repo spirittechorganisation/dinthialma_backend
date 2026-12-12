@@ -299,6 +299,15 @@ public class TontineController {
               + " versée mise à jour (B57). Moyen non proposé → 400 `MOYEN_REMISE_NON_ACCEPTE` ;"
               + " membre sans part → 404 ; distribution pas faite → 404"
               + " `DISTRIBUTION_NON_FAITE`. Réponse : la répartition relue.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Répartition relue (`data`)",
+        content = @Content(schema = @Schema(implementation = DistributionFinaleResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "MOYEN_REMISE_NON_ACCEPTE (data.moyensAcceptes)"),
+  })
   public ResponseEntity<CustomResponse> changerMoyenRemiseDistribution(
       @PathVariable UUID id,
       @PathVariable UUID membreId,

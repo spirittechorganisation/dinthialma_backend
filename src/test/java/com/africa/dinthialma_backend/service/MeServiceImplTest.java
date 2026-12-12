@@ -46,6 +46,8 @@ import com.africa.dinthialma_backend.me.service.impl.MeServiceImpl;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
@@ -104,6 +106,7 @@ class MeServiceImplTest {
   @Mock private SuiviTourService suiviTour;
   @Mock private EcheanceCycleRepository echeanceRepository;
   @Mock private RetraitEpargneRepository retraitRepository;
+  @Mock private FraisPaiementService fraisPaiementService;
   @InjectMocks private MeServiceImpl service;
 
   private User moi;
@@ -145,6 +148,43 @@ class MeServiceImplTest {
       assertThat(r.getTotalCotiseValide()).isEqualByComparingTo("0");
       assertThat(r.getTotalJackpotsRecus()).isEqualByComparingTo("5000");
       assertThat(r.getNombreCotisationsDues()).isZero();
+    }
+
+    @Test
+    @DisplayName(
+        "B58, moyens de paiement : moyens, numéros du gestionnaire et somme à envoyer ; absente"
+            + " pour un montant libre")
+    void moyensDePaiement() throws Exception {
+      gestionnaire.setPhone("221770000099");
+      Tontine fixe = Fixtures.tontine(gestionnaire);
+      fixe.setMoyensPaiement(List.of(MoyenPaiement.CASH, MoyenPaiement.ORANGE_MONEY));
+      fixe.setMoyensRemise(List.of(MoyenPaiement.WAVE));
+      fixe.setNumeroOrangeMoney("221780000001");
+      Tontine libre = Fixtures.tontine(gestionnaire);
+      libre.setMontantLibre(true);
+      mesAdhesions(Fixtures.membre(fixe, moi, 1), Fixtures.membre(libre, moi, 1));
+      when(gagnantRepository.sumMontantRecuByUserId(moi.getId())).thenReturn(BigDecimal.ZERO);
+      Map<MoyenPaiement, BigDecimal> aEnvoyer =
+          Map.of(
+              MoyenPaiement.CASH, new BigDecimal("1000"),
+              MoyenPaiement.ORANGE_MONEY, new BigDecimal("1008"));
+      when(fraisPaiementService.montantsAEnvoyer(
+              fixe.getMontant(), List.of(MoyenPaiement.CASH, MoyenPaiement.ORANGE_MONEY)))
+          .thenReturn(aEnvoyer);
+
+      MeSummaryResponse r = service.getSummary(kc);
+
+      MeSummaryResponse.TontineCotisant f = r.getTontines().get(0);
+      assertThat(f.getMoyensPaiement())
+          .containsExactly(MoyenPaiement.CASH, MoyenPaiement.ORANGE_MONEY);
+      assertThat(f.getMoyensRemise()).containsExactly(MoyenPaiement.WAVE);
+      assertThat(f.getNumeroWave()).isNull();
+      assertThat(f.getNumeroOrangeMoney()).isEqualTo("221780000001");
+      assertThat(f.getMontantAEnvoyer()).isEqualTo(aEnvoyer);
+      MeSummaryResponse.TontineCotisant l = r.getTontines().get(1);
+      assertThat(l.getMoyensPaiement()).containsExactly(MoyenPaiement.values());
+      assertThat(l.getNumeroWave()).isEqualTo("221770000099");
+      assertThat(l.getMontantAEnvoyer()).isNull();
     }
 
     @Test
@@ -452,6 +492,9 @@ class MeServiceImplTest {
                       .cycle(tour)
                       .membre(Fixtures.membre(rotative, moi, 1))
                       .montantRecu(new BigDecimal("4000"))
+                      .moyenRemise(MoyenPaiement.WAVE)
+                      .fraisRemise(new BigDecimal("40"))
+                      .montantVerse(new BigDecimal("3960"))
                       .build()));
       when(distributionRepository.findRecuesByUserId(moi.getId()))
           .thenReturn(
@@ -463,6 +506,9 @@ class MeServiceImplTest {
                       .montantCotise(new BigDecimal("2000"))
                       .montantCommission(new BigDecimal("275"))
                       .montantNet(new BigDecimal("1725"))
+                      .moyenRemise(MoyenPaiement.CASH)
+                      .fraisRemise(BigDecimal.ZERO)
+                      .montantVerse(new BigDecimal("1725"))
                       .build()));
       mesAdhesions();
 
@@ -474,6 +520,12 @@ class MeServiceImplTest {
           .containsExactly("DISTRIBUTION_FINALE", "JACKPOT");
       assertThat(r.getRecus().get(0).getMontantRecu()).isEqualByComparingTo("1725");
       assertThat(r.getRecus().get(0).getNumeroCycle()).isEqualTo(4);
+      // B58 : moyen, frais et somme versée
+      assertThat(r.getRecus().get(0).getMoyenRemise()).isEqualTo(MoyenPaiement.CASH);
+      assertThat(r.getRecus().get(0).getMontantVerse()).isEqualByComparingTo("1725");
+      assertThat(r.getRecus().get(1).getMoyenRemise()).isEqualTo(MoyenPaiement.WAVE);
+      assertThat(r.getRecus().get(1).getFraisRemise()).isEqualByComparingTo("40");
+      assertThat(r.getRecus().get(1).getMontantVerse()).isEqualByComparingTo("3960");
     }
   }
 

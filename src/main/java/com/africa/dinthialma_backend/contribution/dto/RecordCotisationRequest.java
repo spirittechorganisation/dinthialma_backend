@@ -43,9 +43,9 @@ public class RecordCotisationRequest {
 
   @Schema(
       description =
-          "Méthode de paiement – code de la liste METHODE_PAIEMENT."
-              + " Exemples : WAVE, ORANGE_MONEY, FREE_MONEY, PI_SPI, CASH."
-              + " Voir GET /v1/code-list/type/METHODE_PAIEMENT.",
+          "Moyen de paiement : CASH, WAVE ou ORANGE_MONEY, parmi les moyens acceptés par le"
+              + " gestionnaire (`moyensPaiement` de la tontine), sinon 400 `METHODE_NON_ACCEPTEE`"
+              + " avec `data.moyensAcceptes` (B57).",
       example = "WAVE")
   private String methodePaiement;
 

@@ -5,6 +5,8 @@ import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.paiement.dto.FraisMoyenPaiementResponse;
 import com.africa.dinthialma_backend.paiement.dto.ModifierFraisRequest;
 import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
+import com.africa.dinthialma_backend.paiement.dto.SimulationFraisRequest;
+import com.africa.dinthialma_backend.paiement.dto.SimulationFraisResponse;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
@@ -41,4 +43,10 @@ public interface FraisPaiementService {
 
   /** Somme versée pour chaque moyen proposé : brut, frais retirés, versé, retrait indicatif. */
   List<RemiseParMoyen> remises(BigDecimal montant, Collection<MoyenPaiement> moyens);
+
+  /**
+   * Frais pour un montant quelconque (B58), sans effet en base : somme à envoyer pour le cotiser et
+   * somme versée si on le remet, par moyen (les trois par défaut).
+   */
+  SimulationFraisResponse simuler(SimulationFraisRequest request);
 }

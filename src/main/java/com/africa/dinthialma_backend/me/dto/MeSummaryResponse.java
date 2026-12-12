@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.Getter;
@@ -116,6 +117,34 @@ public class MeSummaryResponse {
                 + " premier moyen proposé",
         nullable = true)
     private MoyenPaiement moyenRemisePrefere;
+
+    @Schema(description = "Moyens de cotisation acceptés par le gestionnaire (B57)")
+    private List<MoyenPaiement> moyensPaiement;
+
+    @Schema(description = "Moyens de réception du jackpot proposés aux membres (B57)")
+    private List<MoyenPaiement> moyensRemise;
+
+    @Schema(
+        description =
+            "Numéro Wave de réception du gestionnaire (B57), si Wave est accepté ; null sinon",
+        nullable = true)
+    private String numeroWave;
+
+    @Schema(
+        description =
+            "Numéro Orange Money de réception du gestionnaire (B57), si Orange Money est accepté ;"
+                + " null sinon",
+        nullable = true)
+    private String numeroOrangeMoney;
+
+    @Schema(
+        description =
+            "Somme à envoyer pour une cotisation, par moyen accepté (B57), comme"
+                + " `TontineResponse.montantAEnvoyer` : la cotisation, plus les frais de retrait"
+                + " Orange Money du gestionnaire. Absent si le montant est libre.",
+        example = "{\"CASH\": 5000, \"WAVE\": 5000, \"ORANGE_MONEY\": 5040}",
+        nullable = true)
+    private Map<MoyenPaiement, BigDecimal> montantAEnvoyer;
 
     @Schema(description = "Ma position dans l'ordre des jackpots (ROTATIVE)", nullable = true)
     private Integer ordreJackpot;

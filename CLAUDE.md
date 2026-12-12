@@ -190,10 +190,10 @@
 
 | Endpoint | Méthode | USER | MEMBER | ADMIN | SUPER_ADMIN | Notes |
 |----------|---------|------|--------|-------|-------------|-------|
-| `/summary` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 résumé « Je cotise » : par tontine où je cotise (membership, totaux, tours, tour EN_COURS, `cotisationDue` A_PAYER/EN_ATTENTE/VALIDE, `echeancesARegulariser` (B33 : échéances impayées de tours remis), gestionnaire) + totaux et jackpots reçus ; `soldeReprise` (absent sans reprise) et `dateDebutReelle` (B41) ; `moyenRemisePrefere` (B57) ; `retraitEnCours` (ma demande DEMANDE / ACCEPTE, B42 lot 2) ; par tontine `totalJackpotsRecus` / `nombreJackpotsRecus` (0 si rien ; en EVENEMENTIELLE = part de la distribution finale) ; liste non paginée |
+| `/summary` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 résumé « Je cotise » : par tontine où je cotise (membership, totaux, tours, tour EN_COURS, `cotisationDue` A_PAYER/EN_ATTENTE/VALIDE, `echeancesARegulariser` (B33 : échéances impayées de tours remis), gestionnaire) + totaux et jackpots reçus ; `soldeReprise` (absent sans reprise) et `dateDebutReelle` (B41) ; `moyenRemisePrefere` (B57) ; `moyensPaiement`, `moyensRemise`, `numeroWave`, `numeroOrangeMoney`, `montantAEnvoyer` (absent si montant libre) comme `TontineResponse` (B58) ; `retraitEnCours` (ma demande DEMANDE / ACCEPTE, B42 lot 2) ; par tontine `totalJackpotsRecus` / `nombreJackpotsRecus` (0 si rien ; en EVENEMENTIELLE = part de la distribution finale) ; liste non paginée |
 | `/gestion/cotisations` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 paiements de **toutes les tontines que j'ai créées** (file « À valider »), filtres `?statut=` (multi), `?tontineId=`, `?q=` ; pageable |
 | `/gestion/cotisations/valider` | POST | ✅ | ✅ | ✅ | ✅ | 🔒 validation groupée `{cotisationIds}` (1–100) ; chaque cotisation dans sa propre transaction, résultat par id avec `code` d'échec ; toujours 200 |
-| `/jackpots` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 reçus (`nature` JACKPOT \| DISTRIBUTION_FINALE, tri date DESC) + `aVenir` (ROTATION : rang, tour et date estimés ; TIRAGE / CHOIX : sans estimation) |
+| `/jackpots` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 reçus (`nature` JACKPOT \| DISTRIBUTION_FINALE, tri date DESC ; B58 : `moyenRemise`, `fraisRemise`, `montantVerse`, absents avant B57) + `aVenir` (ROTATION : rang, tour et date estimés ; TIRAGE / CHOIX : sans estimation) |
 | `/activite` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 fil cotisations + jackpots + distributions finales `DISTRIBUTION_RECUE` + soldes de départ `REPRISE` datés du début du cahier (B41) (UNION native, tri date DESC imposé), `?mode=COTISE\|GERE`, `?tontineId=`, `?type=` (répétable : `?type=A&type=B`), `?statut=` |
 | `/qr` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 mon QR : jeton opaque stable `m_…` + url (pas de téléphone) |
 | `/qr/regenerer` | POST | ✅ | ✅ | ✅ | ✅ | 🔒 nouveau jeton, l'ancien → 404 |
@@ -221,6 +221,7 @@
 | Endpoint | Méthode | Accès | Notes |
 |----------|---------|-------|-------|
 | `/v1/public/frais-paiement` | GET | 🌐 public | référentiel des frais des opérateurs (B57) : `moyen`, `operation` (TRANSFERT / RETRAIT), `taux` (%), `plafond`, `payePar` |
+| `/v1/public/frais-paiement/simulation` | GET | 🌐 public | frais pour un montant quelconque, sans effet en base (B58) : `?montant=` (francs entiers > 0, sinon `VALIDATION_ERROR`), `?moyens=` répétable (défaut : les trois) → `montantAEnvoyer` par moyen + `remise[]` (`RemiseParMoyen`) ; même calcul que les tontines |
 | `/v1/admin/frais-paiement/{id}` | PUT | SUPER_ADMIN | nouveau `taux` (0–100) et `plafond`, audités, effet immédiat sur les montants calculés (B57) |
 | `/v1/public/config` | GET | 🌐 public | `supportWhatsapp`, `supportEmail`, `versionMinimaleApp` (bloquante), `versionRecommandeeApp` (bandeau) — env `SUPPORT_WHATSAPP`, `SUPPORT_EMAIL`, `APP_VERSION_MINIMALE`, `APP_VERSION_RECOMMANDEE` ; champ absent si non configuré ; versions en SemVer strict `X.Y.Z`, sinon le backend refuse de démarrer |
 | `/v1/tontines/{id}/cotisations/export` | GET | créateur, SUPER_ADMIN | export CSV (`format=csv`, `cycleId`, `statut`) ; colonnes historiques inchangées, puis (B26) `Échéance du tour`, `Ponctualité`, `Payée le`, `Rythme` (libellé lisible), puis (B41) `Origine` (déclarée / saisie / reprise du cahier) en fin de ligne |
@@ -382,7 +383,7 @@ src/main/java/com/africa/dinthialma_backend/
 Routes publiques : `/api-docs/**`, `/swagger-ui/**`, `/actuator/health`,
 `/v1/auth/login`, `/v1/auth/logout`, `/v1/auth/refresh`, `/v1/auth/register/**`,
 `/v1/auth/forgot-password/**`, `/v1/auth/login-pin`, `/v1/auth/pin/reset/**`,
-`/v1/code-list/type/**`, `/v1/public/config`, `/v1/public/frais-paiement`, `/v1/public/invitations/**`
+`/v1/code-list/type/**`, `/v1/public/config`, `/v1/public/frais-paiement`, `/v1/public/frais-paiement/simulation`, `/v1/public/invitations/**`
 
 > ⚠️ Les routes de `WHITELIST` (`SecurityConfig`) doivent porter le préfixe complet `/v1/...`
 > (le context path `/api` est exclu). Une entrée sans préfixe est silencieusement inopérante.
@@ -1054,6 +1055,9 @@ WhatsApp passe par une méthode de `WhatsappService` rattachée à une famille (
   B57 lot 1 : moyens de cotisation, numéros du gestionnaire, frais, montantAEnvoyer (V050) ✅
   B57 lot 2 : moyens de réception, choix du membre, frais à la remise, aperçu (V051)      ✅
   B57 lot 3 : moyens de réception et frais sur les retraits et la répartition finale (V052) ✅
+  B58 (retours front FR39) : moyens dans /me/summary, simulation publique des frais, moyen et
+      versé dans /me/jackpots, schémas OpenAPI dédoublonnés (GagnantCycleInfo, Demande/Refus…),
+      data.moyensAcceptes sur tous les MOYEN_REMISE_NON_ACCEPTE                          ✅
   B42 lot 3 (règles délai/frais, export, activité), B41 lot 3 (import détaillé)        🔲
 ```
 

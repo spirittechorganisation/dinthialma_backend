@@ -39,6 +39,8 @@ import com.africa.dinthialma_backend.me.service.interfaces.MeService;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.tontine.calendrier.EcheancesTour;
 import com.africa.dinthialma_backend.tontine.calendrier.Rythme;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
@@ -99,6 +101,7 @@ public class MeServiceImpl implements MeService {
   private final SuiviTourService suiviTour;
   private final EcheanceCycleRepository echeanceRepository;
   private final RetraitEpargneRepository retraitRepository;
+  private final FraisPaiementService fraisPaiementService;
 
   // ─── Résumé « Je cotise » ────────────────────────────────────────────────
 
@@ -310,6 +313,11 @@ public class MeServiceImpl implements MeService {
         .monMembreId(m.getId())
         .monStatutMembre(m.getStatut())
         .moyenRemisePrefere(m.getMoyenRemisePrefere())
+        .moyensPaiement(t.getMoyensPaiementEffectifs())
+        .moyensRemise(t.getMoyensRemiseEffectifs())
+        .numeroWave(t.numeroReception(MoyenPaiement.WAVE))
+        .numeroOrangeMoney(t.numeroReception(MoyenPaiement.ORANGE_MONEY))
+        .montantAEnvoyer(montantAEnvoyer(t))
         .ordreJackpot(m.getOrdreJackpot())
         .aRecuJackpot(m.isARecuJackpot())
         .totalCotiseValide(totalValide)
@@ -335,6 +343,14 @@ public class MeServiceImpl implements MeService {
                 agregats.cotisationsEnCoursParMembre().getOrDefault(m.getId(), List.of())))
         .gestionnaire(gestionnaire(t.getCreePar()))
         .build();
+  }
+
+  /** Somme à envoyer par moyen accepté (B57) ; null quand le montant est libre. */
+  private Map<MoyenPaiement, BigDecimal> montantAEnvoyer(Tontine t) {
+    if (t.isMontantLibre() || t.getMontant() == null) {
+      return null;
+    }
+    return fraisPaiementService.montantsAEnvoyer(t.getMontant(), t.getMoyensPaiementEffectifs());
   }
 
   /** Demande de retrait en cours du membre (B42, lot 2) ; null sinon. */
@@ -503,6 +519,9 @@ public class MeServiceImpl implements MeService {
                       .numeroCycle(c.getNumeroCycle())
                       .dateRemise(c.getDateRemise() != null ? c.getDateRemise() : c.getDateFin())
                       .montantRecu(g.getMontantRecu())
+                      .moyenRemise(g.getMoyenRemise())
+                      .fraisRemise(g.getFraisRemise())
+                      .montantVerse(g.getMontantVerse())
                       .nature("JACKPOT")
                       .build();
                 })
@@ -517,6 +536,9 @@ public class MeServiceImpl implements MeService {
               .numeroCycle(c.getNumeroCycle())
               .dateRemise(c.getDateRemise() != null ? c.getDateRemise() : c.getDateFin())
               .montantRecu(d.getMontantNet())
+              .moyenRemise(d.getMoyenRemise())
+              .fraisRemise(d.getFraisRemise())
+              .montantVerse(d.getMontantVerse())
               .nature("DISTRIBUTION_FINALE")
               .build());
     }

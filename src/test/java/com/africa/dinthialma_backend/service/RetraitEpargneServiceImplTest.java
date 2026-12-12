@@ -251,7 +251,7 @@ class RetraitEpargneServiceImplTest {
               anyString(),
               anyString(),
               eq(tontine.getId()),
-              any(NotificationLiens.class));
+              eq(NotificationLiens.membre(membreAwa.getId())));
       verify(whatsappService).sendRetraitRemis(awa.getPhone(), tontine.getNom(), "10000", "30000");
     }
 

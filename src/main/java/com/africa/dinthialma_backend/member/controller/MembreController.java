@@ -275,7 +275,17 @@ public class MembreController {
           "🔒 Le membre lui-même, ou le créateur de la tontine / SUPER_ADMIN (membre sans"
               + " application). Moyen parmi `moyensRemise` de la tontine, sinon 400"
               + " `MOYEN_REMISE_NON_ACCEPTE`. Appliqué d'office à ses prochaines remises (B57) ; sans"
-              + " choix : espèces si proposées, sinon le premier moyen proposé.")
+              + " choix : espèces si proposées, sinon le premier moyen proposé. Réponse : le"
+              + " membre relu (`moyenRemisePrefere`).")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Membre relu (`data`)",
+        content = @Content(schema = @Schema(implementation = MembreResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "MOYEN_REMISE_NON_ACCEPTE (data.moyensAcceptes)"),
+  })
   public ResponseEntity<CustomResponse> choisirMoyenRemise(
       @PathVariable UUID tontineId,
       @PathVariable UUID membreId,

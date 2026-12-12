@@ -38,6 +38,7 @@ import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
+import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.SchedulerService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
@@ -463,7 +464,7 @@ class CycleServiceImplTest {
               anyString(),
               anyString(),
               eq(tontine.getId()),
-              any());
+              eq(NotificationLiens.cycle(cycle.getId(), membres.get(1).getId())));
       verify(notificationService)
           .notify(
               eq(gestionnaire.getId()),

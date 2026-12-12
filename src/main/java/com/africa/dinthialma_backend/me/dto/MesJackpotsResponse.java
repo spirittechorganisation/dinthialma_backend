@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.me.dto;
 
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -58,8 +59,32 @@ public class MesJackpotsResponse {
     @Schema(description = "Date de remise (fin du tour si non renseignée)")
     private LocalDate dateRemise;
 
-    @Schema(description = "Montant net reçu, en FCFA", example = "57000")
+    @Schema(
+        description = "Montant net reçu, en FCFA (avant frais de l'opérateur)",
+        example = "57000")
     private BigDecimal montantRecu;
+
+    @Schema(
+        description =
+            "Moyen de réception (B57) : CASH, WAVE ou ORANGE_MONEY ; absent pour une remise"
+                + " antérieure",
+        nullable = true)
+    private MoyenPaiement moyenRemise;
+
+    @Schema(
+        description =
+            "Frais de l'opérateur retirés (Wave : 1 % plafonné ; espèces et Orange Money : 0) ;"
+                + " absent pour une remise antérieure",
+        example = "570",
+        nullable = true)
+    private BigDecimal fraisRemise;
+
+    @Schema(
+        description =
+            "Somme versée = montantRecu − fraisRemise (B57) ; absent pour une remise antérieure",
+        example = "56430",
+        nullable = true)
+    private BigDecimal montantVerse;
 
     @Schema(
         description =
