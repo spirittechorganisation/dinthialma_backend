@@ -12,7 +12,9 @@ public final class PrioriteRequests {
 
   private PrioriteRequests() {}
 
-  @Schema(description = "Demande du membre : recevoir le prochain jackpot en priorité")
+  @Schema(
+      name = "DemandePrioriteRequest",
+      description = "Demande du membre : recevoir le prochain jackpot en priorité")
   @Getter
   @Setter
   public static class Demander {
@@ -38,7 +40,7 @@ public final class PrioriteRequests {
     private String motif;
   }
 
-  @Schema(description = "Refus ou annulation d'une priorité")
+  @Schema(name = "RefusPrioriteRequest", description = "Refus ou annulation d'une priorité")
   @Getter
   @Setter
   public static class Refuser {

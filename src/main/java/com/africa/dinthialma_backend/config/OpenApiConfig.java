@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.config;
 
+import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
@@ -10,7 +11,9 @@ import io.swagger.v3.oas.models.security.Scopes;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.tags.Tag;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -109,12 +112,9 @@ public class OpenApiConfig {
                         "Notifications in-app de l'utilisateur connecté : liste paginée, compteur"
                             + " de non-lues (badge cloche), marquer lue, tout marquer lu."
                             + " Les notifications sont créées automatiquement par les services"
-                            + " métier (cotisation, cycle, membre) et le scheduler quotidien."
-                            + " 12 types couverts : PAIEMENT_RECU, COTISATION_SOUMISE,"
-                            + " COTISATION_VALIDEE, JACKPOT_DISTRIBUE, DISTRIBUTION_FINALE,"
-                            + " PAIEMENT_EN_RETARD, RAPPEL_COTISATION, TOUR_PROCHE,"
-                            + " CYCLE_BIENTOT_CLOTURE, CYCLE_OUVERT, INVITATION_TONTINE,"
-                            + " STATUT_MEMBRE"),
+                            + " métier (cotisation, cycle, membre) et les tâches planifiées."
+                            + " Types : "
+                            + typesNotification(", ")),
                 new Tag()
                     .name("CodeList")
                     .description(
@@ -289,7 +289,7 @@ public class OpenApiConfig {
         | Type | Valeurs disponibles | Description |
         |------|---------------------|-------------|
         | `FREQUENCE_TONTINE` | `JOURNALIERE` · `HEBDOMADAIRE` · `BIMENSUEL` · `MENSUEL` · `TRIMESTRIEL` | Rythme de cotisation d'une tontine |
-        | `METHODE_PAIEMENT` | `WAVE` · `ORANGE_MONEY` · `FREE_MONEY` · `PI_SPI` · `CASH` | Moyen de paiement d'une cotisation |
+        | `METHODE_PAIEMENT` | `WAVE` · `ORANGE_MONEY` · `FREE_MONEY` · `PI_SPI` · `CASH` | Référentiel historique ; cotisations et remises : `CASH` · `WAVE` · `ORANGE_MONEY` seulement (B57) |
         | `STATUT_COTISATION` | `EN_ATTENTE` · `VALIDE` · `EN_RETARD` | Cycle de vie d'une cotisation |
         | `ORDRE_BENEFICIAIRE` | `ALEATOIRE` · `HYBRIDE` · `MANUEL` · `ROTATION` | Règle de désignation du bénéficiaire |
 
@@ -306,7 +306,15 @@ public class OpenApiConfig {
         | `CotisationStatut` | `EN_ATTENTE` · `VALIDE` · `EN_RETARD` |
         | `ClientType` | `WEB` (TTL 24 h) · `MOBILE` (TTL 30 jours) |
         | `UserRole` | `USER` · `MEMBER` · `ADMIN` · `SUPER_ADMIN` |
-        | `NotificationType` | `PAIEMENT_RECU` · `COTISATION_SOUMISE` · `COTISATION_VALIDEE` · `JACKPOT_DISTRIBUE` · `DISTRIBUTION_FINALE` · `PAIEMENT_EN_RETARD` · `RAPPEL_COTISATION` · `TOUR_PROCHE` · `CYCLE_BIENTOT_CLOTURE` · `CYCLE_OUVERT` · `INVITATION_TONTINE` · `STATUT_MEMBRE` |
-        """;
+        | `NotificationType` | %s |
+        """
+        .formatted(typesNotification(" · "));
+  }
+
+  /** Types de notification, tirés de l'énumération (la documentation ne vieillit plus). */
+  private static String typesNotification(String separateur) {
+    return Arrays.stream(NotificationType.values())
+        .map(t -> "`" + t.name() + "`")
+        .collect(Collectors.joining(separateur));
   }
 }

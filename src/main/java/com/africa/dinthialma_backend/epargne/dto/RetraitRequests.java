@@ -85,7 +85,9 @@ public final class RetraitRequests {
     private String motif;
   }
 
-  @Schema(description = "Demande de retrait par le membre lui-même (B42, lot 2)")
+  @Schema(
+      name = "DemandeRetraitRequest",
+      description = "Demande de retrait par le membre lui-même (B42, lot 2)")
   @Getter
   @Setter
   public static class Demander {
@@ -133,7 +135,7 @@ public final class RetraitRequests {
     private LocalDateTime dateRemise;
   }
 
-  @Schema(description = "Refus d'une demande de retrait (B42, lot 2)")
+  @Schema(name = "RefusRetraitRequest", description = "Refus d'une demande de retrait (B42, lot 2)")
   @Getter
   @Setter
   public static class Refuser {

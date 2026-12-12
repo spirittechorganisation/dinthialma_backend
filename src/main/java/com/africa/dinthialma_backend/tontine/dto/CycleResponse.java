@@ -121,7 +121,9 @@ public class CycleResponse {
   @Schema(description = "Date de dernière modification")
   private LocalDateTime updatedAt;
 
-  @Schema(description = "Informations d'un gagnant du jackpot (ROTATIVE)")
+  @Schema(
+      name = "GagnantCycleInfo",
+      description = "Informations d'un gagnant du jackpot (ROTATIVE)")
   @Getter
   @Builder
   public static class GagnantInfo {

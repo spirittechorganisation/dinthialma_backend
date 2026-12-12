@@ -20,7 +20,9 @@ public class UpdateCotisationRequest {
   private BigDecimal montant;
 
   @Schema(
-      description = "Méthode de paiement – code METHODE_PAIEMENT (null = inchangée)",
+      description =
+          "Moyen de paiement : CASH, WAVE ou ORANGE_MONEY, parmi les moyens acceptés (B57) ;"
+              + " null = inchangé",
       example = "ORANGE_MONEY")
   private String methodePaiement;
 

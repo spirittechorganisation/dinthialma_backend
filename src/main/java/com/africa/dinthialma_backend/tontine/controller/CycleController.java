@@ -373,7 +373,17 @@ public class CycleController {
           "🔒 Rôles : créateur de la tontine, SUPER_ADMIN. Après la remise, à la demande du"
               + " membre : frais recalculés sur le montant reçu (compléments compris) et somme"
               + " versée mise à jour (B57). Moyen non proposé → 400 `MOYEN_REMISE_NON_ACCEPTE` ;"
-              + " membre qui n'est pas gagnant du tour → 404.")
+              + " membre qui n'est pas gagnant du tour → 404. Réponse : le tour relu, gagnants"
+              + " compris (`moyenRemise`, `fraisRemise`, `montantVerse`).")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Tour relu (`data`)",
+        content = @Content(schema = @Schema(implementation = CycleResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "MOYEN_REMISE_NON_ACCEPTE (data.moyensAcceptes)"),
+  })
   public ResponseEntity<CustomResponse> changerMoyenRemise(
       @PathVariable UUID tontineId,
       @PathVariable UUID cycleId,

@@ -14,6 +14,8 @@ import com.africa.dinthialma_backend.paiement.codeList.PayeurFrais;
 import com.africa.dinthialma_backend.paiement.dto.FraisMoyenPaiementResponse;
 import com.africa.dinthialma_backend.paiement.dto.ModifierFraisRequest;
 import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
+import com.africa.dinthialma_backend.paiement.dto.SimulationFraisRequest;
+import com.africa.dinthialma_backend.paiement.dto.SimulationFraisResponse;
 import com.africa.dinthialma_backend.paiement.entity.FraisMoyenPaiement;
 import com.africa.dinthialma_backend.paiement.mapper.FraisPaiementMapper;
 import com.africa.dinthialma_backend.paiement.repository.FraisMoyenPaiementRepository;
@@ -140,6 +142,21 @@ public class FraisPaiementServiceImpl implements FraisPaiementService {
                   .build();
             })
         .toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public SimulationFraisResponse simuler(SimulationFraisRequest request) {
+    List<MoyenPaiement> moyens =
+        request.getMoyens() == null || request.getMoyens().isEmpty()
+            ? List.of(MoyenPaiement.values())
+            : request.getMoyens().stream().distinct().sorted().toList();
+    BigDecimal montant = request.getMontant();
+    return SimulationFraisResponse.builder()
+        .montant(montant)
+        .montantAEnvoyer(montantsAEnvoyer(montant, moyens))
+        .remise(remises(montant, moyens))
+        .build();
   }
 
   /**

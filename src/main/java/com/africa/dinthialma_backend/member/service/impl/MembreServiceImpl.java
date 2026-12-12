@@ -36,6 +36,7 @@ import com.africa.dinthialma_backend.tontine.repository.EcheanceCycleRepository;
 import com.africa.dinthialma_backend.tontine.repository.TontineRepository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -388,7 +389,8 @@ public class MembreServiceImpl implements MembreService {
     if (!tontine.getMoyensRemiseEffectifs().contains(moyen)) {
       throw new BadRequestException(
           "Ce moyen de réception n'est pas proposé pour cette tontine",
-          ErrorCode.MOYEN_REMISE_NON_ACCEPTE);
+          ErrorCode.MOYEN_REMISE_NON_ACCEPTE,
+          Map.of("moyensAcceptes", tontine.getMoyensRemiseEffectifs()));
     }
     if (moyen != membre.getMoyenRemisePrefere()) {
       auditService.log(

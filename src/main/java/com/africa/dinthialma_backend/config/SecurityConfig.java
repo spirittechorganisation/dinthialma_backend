@@ -63,6 +63,7 @@ public class SecurityConfig {
     "/v1/public/config",
     // Frais des opérateurs de mobile money (B57)
     "/v1/public/frais-paiement",
+    "/v1/public/frais-paiement/simulation",
     // Aperçu public d'une invitation de tontine (page d'invitation, QR « t_ »)
     "/v1/public/invitations/**",
   };
