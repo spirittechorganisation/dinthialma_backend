@@ -119,6 +119,8 @@ public class AdhesionServiceImpl implements AdhesionService {
             .nomEvenement(t.getNomEvenement())
             .dateEcheance(t.getDateEcheance())
             .dateDebut(t.getDateDebut())
+            .moyensPaiement(t.getMoyensPaiementEffectifs())
+            .moyensRemise(t.getMoyensRemiseEffectifs())
             .placesRestantes(places)
             .gestionnairePrenom(t.getCreePar() != null ? t.getCreePar().getFirstName() : null)
             .ouverte(estOuverte(t) && (places == null || places > 0));

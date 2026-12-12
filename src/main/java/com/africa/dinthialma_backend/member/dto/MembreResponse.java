@@ -2,6 +2,7 @@ package com.africa.dinthialma_backend.member.dto;
 
 import com.africa.dinthialma_backend.auth.codeList.AccountStatus;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
@@ -66,6 +67,13 @@ public class MembreResponse {
               + " null sinon",
       nullable = true)
   private LocalDateTime soldeLe;
+
+  @Schema(
+      description =
+          "Moyen de réception du jackpot choisi par le membre (B57) ; absent = espèces si"
+              + " proposées, sinon le premier moyen proposé",
+      nullable = true)
+  private MoyenPaiement moyenRemisePrefere;
 
   @Schema(description = "Date d'ajout du membre")
   private LocalDateTime createdAt;

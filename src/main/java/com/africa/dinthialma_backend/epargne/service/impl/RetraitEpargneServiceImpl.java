@@ -34,6 +34,9 @@ import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.calcul.Versement;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.tontine.codeList.RegleRetrait;
 import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineType;
@@ -90,6 +93,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
   private final NotificationService notificationService;
   private final WhatsappService whatsappService;
   private final RepriseService repriseService;
+  private final FraisPaiementService fraisPaiementService;
   private final Clock horloge;
 
   // ─── Saisie du gestionnaire ──────────────────────────────────────────────
@@ -143,6 +147,9 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
     LocalDateTime dateRemise = dateRemise(tontine, remise.dateDemandee(), maintenant);
     BigDecimal solde = soldeDe(tontine.getId(), membre.getId());
     BigDecimal montant = montant(nature, montantDemande, solde);
+    // B57 : moyen choisi (sinon préféré du membre), frais de l'opérateur retirés de la somme versée
+    MoyenPaiement moyen = moyenRemise(tontine, membre, remise.methodePaiement());
+    BigDecimal fraisRemise = fraisPaiementService.fraisRemise(moyen, montant);
     // L'argent sort : les soldes de départ repris du cahier ne bougent plus (B41)
     repriseService.figerSiOuverte(caller, tontine);
 
@@ -158,7 +165,9 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
                   .frais(BigDecimal.ZERO)
                   .statut(StatutRetrait.REMIS)
                   .origine(OrigineRetrait.GESTIONNAIRE)
-                  .methodePaiement(remise.methodePaiement().trim())
+                  .methodePaiement(moyen.name())
+                  .fraisRemise(fraisRemise)
+                  .montantVerse(Versement.verse(montant, fraisRemise))
                   .referenceTransaction(texte(remise.reference()))
                   .motif(texte(remise.motif()))
                   .dateRemise(dateRemise)
@@ -170,7 +179,9 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
       StatutRetrait ancien = retrait.getStatut();
       retrait.setMontant(montant);
       retrait.setStatut(StatutRetrait.REMIS);
-      retrait.setMethodePaiement(remise.methodePaiement().trim());
+      retrait.setMethodePaiement(moyen.name());
+      retrait.setFraisRemise(fraisRemise);
+      retrait.setMontantVerse(Versement.verse(montant, fraisRemise));
       retrait.setReferenceTransaction(texte(remise.reference()));
       retrait.setDateRemise(dateRemise);
       retrait.setTraitePar(caller);
@@ -187,7 +198,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
 
     BigDecimal soldeRestant = solde.subtract(montant);
     if (!dateRemise.isBefore(maintenant.minusHours(HEURES_NOTIFICATION))) {
-      notifierRemise(tontine, membre, montant, soldeRestant);
+      notifierRemise(tontine, membre, retrait, soldeRestant);
     }
     log.info(
         "Retrait remis – tontineId={} membreId={} nature={} montant={} date={}",
@@ -197,6 +208,28 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
         montant,
         dateRemise);
     return retraitMapper.toResponse(retrait).toBuilder().soldeRestant(soldeRestant).build();
+  }
+
+  /**
+   * Moyen de remise (B57, lot 3) : celui demandé, parmi les moyens de réception de la tontine
+   * (sinon 400 {@code MOYEN_REMISE_NON_ACCEPTE}) ; absent : préféré du membre, sinon espèces, sinon
+   * le premier proposé.
+   */
+  private static MoyenPaiement moyenRemise(Tontine tontine, TontineMembre membre, String code)
+      throws CustomException {
+    String demande = texte(code);
+    if (demande == null) {
+      return tontine.moyenRemisePour(membre.getMoyenRemisePrefere());
+    }
+    MoyenPaiement moyen = MoyenPaiement.deCode(demande);
+    List<MoyenPaiement> proposes = tontine.getMoyensRemiseEffectifs();
+    if (moyen == null || !proposes.contains(moyen)) {
+      throw new BadRequestException(
+          "Ce moyen de réception n'est pas proposé pour cette tontine",
+          ErrorCode.MOYEN_REMISE_NON_ACCEPTE,
+          Map.of("moyensAcceptes", proposes));
+    }
+    return moyen;
   }
 
   private static void verifierNonSolde(TontineMembre membre) throws CustomException {
@@ -507,8 +540,9 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
   }
 
   private void notifierRemise(
-      Tontine tontine, TontineMembre membre, BigDecimal montant, BigDecimal soldeRestant) {
+      Tontine tontine, TontineMembre membre, RetraitEpargne retrait, BigDecimal soldeRestant) {
     User user = membre.getUser();
+    BigDecimal montant = retrait.getMontant();
     notificationService.notify(
         user.getId(),
         NotificationType.RETRAIT_REMIS,
@@ -517,6 +551,11 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
             + montant.toPlainString()
             + " FCFA remis sur votre épargne "
             + tontine.getNom()
+            + " : "
+            + Versement.texte(
+                retrait.getMontantVerse(),
+                MoyenPaiement.deCode(retrait.getMethodePaiement()),
+                retrait.getFraisRemise())
             + ". Solde restant : "
             + soldeRestant.toPlainString()
             + " FCFA.",
@@ -647,12 +686,18 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
     BigDecimal cotise =
         zero(cotisationRepository.sumMontantValideByTontineAndMembre(tontineId, membreId));
     BigDecimal retire = zero(retraitRepository.sumRemisByMembre(membreId));
+    BigDecimal solde = SoldeEpargne.solde(cotise, retire);
     return SoldeEpargneResponse.builder()
         .membreId(membreId)
         .totalCotiseValide(cotise)
         .totalRetire(retire)
-        .solde(SoldeEpargne.solde(cotise, retire))
+        .solde(solde)
         .soldeLe(membre.getSoldeLe())
+        .moyenRemise(tontine.moyenRemisePour(membre.getMoyenRemisePrefere()))
+        .moyensRemise(
+            solde.signum() > 0
+                ? fraisPaiementService.remises(solde, tontine.getMoyensRemiseEffectifs())
+                : List.of())
         .build();
   }
 
@@ -679,7 +724,9 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
                 "Référence",
                 "Motif",
                 "Annulé le",
-                "Motif d'annulation");
+                "Motif d'annulation",
+                "Frais de transfert (FCFA)",
+                "Versé (FCFA)");
     for (RetraitEpargne r : retraitRepository.findPourExport(tontineId)) {
       User u = r.getMembre().getUser();
       csv.ligne(
@@ -694,7 +741,9 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
           r.getReferenceTransaction(),
           r.getMotif(),
           r.getDateAnnulation(),
-          r.getMotifAnnulation());
+          r.getMotifAnnulation(),
+          r.getFraisRemise() != null ? r.getFraisRemise().toPlainString() : null,
+          r.getMontantVerse() != null ? r.getMontantVerse().toPlainString() : null);
     }
     return FichierExport.csv("retraits-" + tontineId + ".csv", csv.toBytes());
   }

@@ -7,6 +7,7 @@ import com.africa.dinthialma_backend.admin.dto.UpdateUserRolesRequest;
 import com.africa.dinthialma_backend.admin.service.interfaces.AdminDashboardService;
 import com.africa.dinthialma_backend.auth.codeList.AccountStatus;
 import com.africa.dinthialma_backend.auth.codeList.UserRole;
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -58,9 +59,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class AdminDashboardController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final AdminDashboardService adminDashboardService;
   private final RequestHeaderParser headerParser;
 
@@ -92,7 +90,10 @@ public class AdminDashboardController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ADMIN_DASHBOARD_SUCCESS, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_DASHBOARD_SUCCESS,
+            response));
   }
 
   @GetMapping("/dashboard/tontines")
@@ -130,7 +131,10 @@ public class AdminDashboardController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ADMIN_TONTINES_LIST_SUCCESS, page));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_TONTINES_LIST_SUCCESS,
+            page));
   }
 
   @GetMapping("/dashboard/contributions")
@@ -171,7 +175,10 @@ public class AdminDashboardController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ADMIN_CONTRIBUTIONS_LIST_SUCCESS, page));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_CONTRIBUTIONS_LIST_SUCCESS,
+            page));
   }
 
   // ─── Gestion des utilisateurs (SUPER_ADMIN) ──────────────────────────────
@@ -214,7 +221,11 @@ public class AdminDashboardController {
         adminDashboardService.listUsers(keycloakId, accountStatus, role, q, pageable);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ADMIN_USERS_LIST_SUCCESS, page));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_USERS_LIST_SUCCESS,
+            page));
   }
 
   @GetMapping("/dashboard/users/{userId}")
@@ -244,7 +255,11 @@ public class AdminDashboardController {
     AdminUserResponse response = adminDashboardService.getUserDetail(keycloakId, userId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ADMIN_USER_GET_SUCCESS, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_USER_GET_SUCCESS,
+            response));
   }
 
   @PostMapping("/dashboard/users/{userId}/disable")
@@ -278,7 +293,11 @@ public class AdminDashboardController {
     AdminUserResponse response = adminDashboardService.disableUser(keycloakId, userId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ADMIN_USER_DISABLED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_USER_DISABLED,
+            response));
   }
 
   @PostMapping("/dashboard/users/{userId}/enable")
@@ -309,7 +328,11 @@ public class AdminDashboardController {
     AdminUserResponse response = adminDashboardService.enableUser(keycloakId, userId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ADMIN_USER_ENABLED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_USER_ENABLED,
+            response));
   }
 
   @PutMapping("/dashboard/users/{userId}/roles")
@@ -349,7 +372,10 @@ public class AdminDashboardController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ADMIN_USER_ROLES_UPDATED, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_USER_ROLES_UPDATED,
+            response));
   }
 
   // ─── Dashboard personnel (ADMIN créateur) ────────────────────────────────
@@ -383,6 +409,9 @@ public class AdminDashboardController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ADMIN_MY_DASHBOARD_SUCCESS, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ADMIN_MY_DASHBOARD_SUCCESS,
+            response));
   }
 }

@@ -1,9 +1,11 @@
 package com.africa.dinthialma_backend.tontine.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
 import com.africa.dinthialma_backend.common.util.RequestHeaderParser;
+import com.africa.dinthialma_backend.paiement.dto.ChoisirMoyenRequest;
 import com.africa.dinthialma_backend.tontine.dto.BeneficiaireHistoriqueResponse;
 import com.africa.dinthialma_backend.tontine.dto.CloturerCycleRequest;
 import com.africa.dinthialma_backend.tontine.dto.CycleResponse;
@@ -61,10 +63,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class CycleController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-  private static final int CREATED = 201;
-
   private final CycleService cycleService;
   private final RemiseService remiseService;
   private final RequestHeaderParser headerParser;
@@ -102,7 +100,11 @@ public class CycleController {
         cycleService.listBeneficiaires(keycloakId, tontineId, pageable);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.BENEFICIAIRE_LIST_SUCCESS, page));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.BENEFICIAIRE_LIST_SUCCESS,
+            page));
   }
 
   // ─── Liste ───────────────────────────────────────────────────────────────
@@ -140,7 +142,11 @@ public class CycleController {
     Page<CycleResponse> cycles = cycleService.listCycles(keycloakId, tontineId, pageable);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.CYCLE_LIST_SUCCESS, cycles));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CYCLE_LIST_SUCCESS,
+            cycles));
   }
 
   // ─── Récupération ────────────────────────────────────────────────────────
@@ -177,7 +183,11 @@ public class CycleController {
     CycleResponse response = cycleService.getCycle(keycloakId, tontineId, cycleId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.CYCLE_GET_SUCCESS, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CYCLE_GET_SUCCESS,
+            response));
   }
 
   // ─── Ouverture manuelle ──────────────────────────────────────────────────
@@ -199,8 +209,8 @@ public class CycleController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.CYCLE_PROPOSITION_SUCCESS,
             cycleService.proposerTour(keycloakId, tontineId, dateDebut)));
   }
@@ -248,7 +258,11 @@ public class CycleController {
 
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
-            new CustomResponse(SUCCESS, CREATED, ResponseMessageConstants.CYCLE_OPENED, response));
+            new CustomResponse(
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.CYCLE_OPENED,
+                response));
   }
 
   // ─── Aperçu de la remise ─────────────────────────────────────────────────
@@ -279,8 +293,8 @@ public class CycleController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.REMISE_APERCU_SUCCESS,
             remiseService.apercu(keycloakId, tontineId, cycleId)));
   }
@@ -345,7 +359,41 @@ public class CycleController {
     CycleResponse response = cycleService.closeCycle(keycloakId, tontineId, cycleId, request);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.CYCLE_CLOSED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CYCLE_CLOSED,
+            response));
+  }
+
+  @PatchMapping("/{cycleId}/gagnants/{membreId}/moyen-remise")
+  @Operation(
+      summary = "Changer le moyen de réception d'un gagnant",
+      description =
+          "🔒 Rôles : créateur de la tontine, SUPER_ADMIN. Après la remise, à la demande du"
+              + " membre : frais recalculés sur le montant reçu (compléments compris) et somme"
+              + " versée mise à jour (B57). Moyen non proposé → 400 `MOYEN_REMISE_NON_ACCEPTE` ;"
+              + " membre qui n'est pas gagnant du tour → 404.")
+  public ResponseEntity<CustomResponse> changerMoyenRemise(
+      @PathVariable UUID tontineId,
+      @PathVariable UUID cycleId,
+      @PathVariable UUID membreId,
+      @RequestBody @Valid ChoisirMoyenRequest request,
+      HttpServletRequest httpRequest)
+      throws CustomException {
+    CycleResponse response =
+        cycleService.changerMoyenRemise(
+            headerParser.extractKeycloakId(httpRequest),
+            tontineId,
+            cycleId,
+            membreId,
+            request.getMoyen());
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MOYEN_REMISE_UPDATED,
+            response));
   }
 
   // ─── Sélection bénéficiaire jackpot ──────────────────────────────────────
@@ -386,6 +434,10 @@ public class CycleController {
         cycleService.selectionnerBeneficiaire(keycloakId, tontineId, cycleId, request);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, "Bénéficiaire du jackpot désigné avec succès", response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            "Bénéficiaire du jackpot désigné avec succès",
+            response));
   }
 }

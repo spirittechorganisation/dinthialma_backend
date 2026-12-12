@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.jackpot.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -48,9 +49,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class PrioriteJackpotController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final PrioriteJackpotService prioriteService;
   private final RequestHeaderParser headerParser;
 
@@ -80,7 +78,12 @@ public class PrioriteJackpotController {
     PrioriteJackpotResponse r =
         prioriteService.demander(headerParser.extractKeycloakId(httpRequest), tontineId, request);
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(new CustomResponse(SUCCESS, 201, ResponseMessageConstants.PRIORITE_CREATED, r));
+        .body(
+            new CustomResponse(
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.PRIORITE_CREATED,
+                r));
   }
 
   @PostMapping("/attribuer")
@@ -110,7 +113,12 @@ public class PrioriteJackpotController {
     PrioriteJackpotResponse r =
         prioriteService.attribuer(headerParser.extractKeycloakId(httpRequest), tontineId, request);
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(new CustomResponse(SUCCESS, 201, ResponseMessageConstants.PRIORITE_ATTRIBUEE, r));
+        .body(
+            new CustomResponse(
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.PRIORITE_ATTRIBUEE,
+                r));
   }
 
   @GetMapping
@@ -131,7 +139,11 @@ public class PrioriteJackpotController {
         prioriteService.lister(
             headerParser.extractKeycloakId(httpRequest), tontineId, statut, pageable);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.PRIORITE_LIST_SUCCESS, page));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.PRIORITE_LIST_SUCCESS,
+            page));
   }
 
   @PutMapping("/{prioriteId}/accepter")
@@ -147,7 +159,11 @@ public class PrioriteJackpotController {
         prioriteService.accepter(
             headerParser.extractKeycloakId(httpRequest), tontineId, prioriteId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.PRIORITE_ACCEPTED, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.PRIORITE_ACCEPTED,
+            r));
   }
 
   @PutMapping("/{prioriteId}/refuser")
@@ -166,7 +182,11 @@ public class PrioriteJackpotController {
         prioriteService.refuser(
             headerParser.extractKeycloakId(httpRequest), tontineId, prioriteId, request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.PRIORITE_REFUSED, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.PRIORITE_REFUSED,
+            r));
   }
 
   @DeleteMapping("/{prioriteId}")
@@ -181,6 +201,10 @@ public class PrioriteJackpotController {
     PrioriteJackpotResponse r =
         prioriteService.annuler(headerParser.extractKeycloakId(httpRequest), tontineId, prioriteId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.PRIORITE_CANCELLED, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.PRIORITE_CANCELLED,
+            r));
   }
 }

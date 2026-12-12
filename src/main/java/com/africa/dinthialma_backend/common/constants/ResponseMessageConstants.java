@@ -181,6 +181,10 @@ public final class ResponseMessageConstants {
   public static final String RETRAIT_REMIS = "Retrait remis";
   public static final String RETRAIT_REFUSE = "Demande de retrait refusée";
   public static final String REPRISE_SUCCESS = "Reprise récupérée avec succès";
+  public static final String FRAIS_PAIEMENT_SUCCESS = "Frais récupérés";
+  public static final String FRAIS_PAIEMENT_UPDATED = "Frais modifiés";
+  public static final String FRAIS_PAIEMENT_NOT_FOUND = "Frais introuvables";
+  public static final String MOYEN_REMISE_UPDATED = "Moyen de réception enregistré";
   public static final String REPRISE_UPDATED = "Soldes de départ enregistrés";
   public static final String REPRISE_FIGEE = "Reprise figée";
   public static final String SOLDE_SUCCESS = "Solde récupéré avec succès";

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,6 +37,7 @@ import com.africa.dinthialma_backend.member.service.impl.MembreServiceImpl;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.entity.EcheanceCycle;
@@ -499,6 +501,60 @@ class MembreServiceImplTest {
                   false,
                   page))
           .isEmpty();
+    }
+  }
+
+  @Nested
+  @DisplayName("B57 lot 2 : moyen de réception préféré")
+  class MoyenRemise {
+
+    @Test
+    @DisplayName(
+        "le membre choisit (audité) ; même choix : sans écriture ; le gestionnaire peut choisir"
+            + " pour lui ; un autre membre -> 403 ; moyen non proposé -> MOYEN_REMISE_NON_ACCEPTE")
+    void choix() throws Exception {
+      User awa = Fixtures.user("Awa");
+      when(userRepository.findByKeycloakId(awa.getKeycloakId())).thenReturn(Optional.of(awa));
+      TontineMembre membre = Fixtures.membre(tontine, awa, 1);
+      when(membreRepository.findByIdAndTontine_IdAndDeletedAtIsNull(
+              membre.getId(), tontine.getId()))
+          .thenReturn(Optional.of(membre));
+
+      MembreResponse r =
+          service.choisirMoyenRemise(
+              awa.getKeycloakId(), tontine.getId(), membre.getId(), MoyenPaiement.WAVE);
+
+      assertThat(r.getMoyenRemisePrefere()).isEqualTo(MoyenPaiement.WAVE);
+      verify(auditService)
+          .log(awa, "tontine_membres", membre.getId(), "moyen_remise_prefere", null, "WAVE");
+      service.choisirMoyenRemise(
+          awa.getKeycloakId(), tontine.getId(), membre.getId(), MoyenPaiement.WAVE);
+      verify(membreRepository, times(1)).save(membre);
+
+      service.choisirMoyenRemise(
+          gestionnaire.getKeycloakId(), tontine.getId(), membre.getId(), MoyenPaiement.CASH);
+      assertThat(membre.getMoyenRemisePrefere()).isEqualTo(MoyenPaiement.CASH);
+
+      assertThatThrownBy(
+              () ->
+                  service.choisirMoyenRemise(
+                      etranger.getKeycloakId(),
+                      tontine.getId(),
+                      membre.getId(),
+                      MoyenPaiement.CASH))
+          .isInstanceOf(ForbiddenException.class);
+      tontine.setMoyensRemise(List.of(MoyenPaiement.CASH));
+      assertThatThrownBy(
+              () ->
+                  service.choisirMoyenRemise(
+                      awa.getKeycloakId(),
+                      tontine.getId(),
+                      membre.getId(),
+                      MoyenPaiement.ORANGE_MONEY))
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getCode())
+                      .isEqualTo(ErrorCode.MOYEN_REMISE_NON_ACCEPTE));
     }
   }
 

@@ -33,10 +33,26 @@ public class RetraitEpargneResponse {
   @Schema(description = "Frais retenus (FCFA, 0 au lot 1)", example = "0")
   private BigDecimal frais;
 
+  @Schema(
+      description =
+          "Frais de l'opérateur retirés de la somme remise (B57 : Wave 1 % plafonné, espèces et"
+              + " Orange Money 0) ; absent avant la remise",
+      example = "100",
+      nullable = true)
+  private BigDecimal fraisRemise;
+
+  @Schema(
+      description = "Somme versée au membre = montant − fraisRemise (B57) ; absent avant la remise",
+      example = "9900",
+      nullable = true)
+  private BigDecimal montantVerse;
+
   private StatutRetrait statut;
   private OrigineRetrait origine;
 
-  @Schema(example = "CASH")
+  @Schema(
+      description = "Moyen de remise : CASH, WAVE ou ORANGE_MONEY (B57) ; absent avant la remise",
+      example = "CASH")
   private String methodePaiement;
 
   private String referenceTransaction;

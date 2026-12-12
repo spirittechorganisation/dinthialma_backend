@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.notification.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
 import com.africa.dinthialma_backend.common.util.RequestHeaderParser;
@@ -33,9 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class NotificationController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final NotificationService notificationService;
   private final RequestHeaderParser headerParser;
 
@@ -61,7 +59,11 @@ public class NotificationController {
     Page<NotificationResponse> notifications =
         notificationService.getMyNotifications(keycloakId, pageable);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, "Notifications récupérées", notifications));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            "Notifications récupérées",
+            notifications));
   }
 
   @GetMapping("/unread-count")
@@ -74,7 +76,9 @@ public class NotificationController {
       throws CustomException {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     long count = notificationService.countUnread(keycloakId);
-    return ResponseEntity.ok(new CustomResponse(SUCCESS, OK, "Notifications non lues", count));
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY, Constants.Status.OK, "Notifications non lues", count));
   }
 
   @PatchMapping("/{id}/read")
@@ -85,7 +89,9 @@ public class NotificationController {
       @PathVariable UUID id, HttpServletRequest httpRequest) throws CustomException {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     notificationService.markAsRead(keycloakId, id);
-    return ResponseEntity.ok(new CustomResponse(SUCCESS, OK, "Notification marquée lue", null));
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY, Constants.Status.OK, "Notification marquée lue", null));
   }
 
   @PatchMapping("/read-all")
@@ -99,6 +105,10 @@ public class NotificationController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     notificationService.markAllAsRead(keycloakId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, "Toutes les notifications marquées lues", null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            "Toutes les notifications marquées lues",
+            null));
   }
 }

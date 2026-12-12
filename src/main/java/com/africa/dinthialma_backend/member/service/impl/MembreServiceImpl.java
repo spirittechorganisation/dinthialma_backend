@@ -29,6 +29,7 @@ import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.entity.Tontine;
 import com.africa.dinthialma_backend.tontine.repository.CycleTontineRepository;
 import com.africa.dinthialma_backend.tontine.repository.EcheanceCycleRepository;
@@ -369,6 +370,38 @@ public class MembreServiceImpl implements MembreService {
     }
 
     return saved;
+  }
+
+  @Override
+  public MembreResponse choisirMoyenRemise(
+      String keycloakId, UUID tontineId, UUID membreId, MoyenPaiement moyen)
+      throws CustomException {
+    User caller = findUserByKeycloakId(keycloakId);
+    Tontine tontine = findTontineById(tontineId);
+    TontineMembre membre =
+        membreRepository
+            .findByIdAndTontine_IdAndDeletedAtIsNull(membreId, tontineId)
+            .orElseThrow(() -> new NotFoundException(ResponseMessageConstants.MEMBER_NOT_FOUND));
+    if (!membre.getUser().getId().equals(caller.getId())) {
+      assertIsCreatorOrSuperAdmin(caller, tontine);
+    }
+    if (!tontine.getMoyensRemiseEffectifs().contains(moyen)) {
+      throw new BadRequestException(
+          "Ce moyen de réception n'est pas proposé pour cette tontine",
+          ErrorCode.MOYEN_REMISE_NON_ACCEPTE);
+    }
+    if (moyen != membre.getMoyenRemisePrefere()) {
+      auditService.log(
+          caller,
+          "tontine_membres",
+          membreId,
+          "moyen_remise_prefere",
+          membre.getMoyenRemisePrefere() != null ? membre.getMoyenRemisePrefere().name() : null,
+          moyen.name());
+      membre.setMoyenRemisePrefere(moyen);
+      membreRepository.save(membre);
+    }
+    return membreMapper.toResponse(membre);
   }
 
   private User findUserByKeycloakId(String keycloakId) throws CustomException {

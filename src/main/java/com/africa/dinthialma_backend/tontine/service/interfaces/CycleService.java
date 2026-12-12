@@ -2,6 +2,7 @@ package com.africa.dinthialma_backend.tontine.service.interfaces;
 
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.common.exception.CustomException;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.dto.BeneficiaireHistoriqueResponse;
 import com.africa.dinthialma_backend.tontine.dto.CloturerCycleRequest;
 import com.africa.dinthialma_backend.tontine.dto.CycleResponse;
@@ -125,6 +126,15 @@ public interface CycleService {
    * @return vrai si le tour a été remis
    */
   boolean retenterRemiseAutomatique(UUID tontineId, UUID cycleId);
+
+  /**
+   * Change le moyen de réception d'un gagnant après la remise (B57, lot 2), à la demande du membre
+   * : frais recalculés sur le montant reçu (compléments compris), somme versée mise à jour, audité.
+   * Moyen non proposé → {@code MOYEN_REMISE_NON_ACCEPTE}. Créateur ou SUPER_ADMIN.
+   */
+  CycleResponse changerMoyenRemise(
+      String keycloakId, UUID tontineId, UUID cycleId, UUID membreId, MoyenPaiement moyen)
+      throws CustomException;
 
   /**
    * Liste l'historique des bénéficiaires de jackpot d'une tontine (cycles TERMINÉ avec bénéficiaire

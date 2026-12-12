@@ -39,8 +39,13 @@ public final class RetraitRequests {
     @Positive(message = "Le montant doit être positif")
     private BigDecimal montant;
 
-    @Schema(description = "Moyen de remise (code list METHODE_PAIEMENT)", example = "CASH")
-    @NotBlank(message = "methodePaiement est obligatoire")
+    @Schema(
+        description =
+            "Moyen de remise parmi les moyens de réception de la tontine : CASH, WAVE ou"
+                + " ORANGE_MONEY (B57). Absent : moyen préféré du membre, sinon espèces, sinon le"
+                + " premier proposé. Frais Wave (1 % plafonné) retirés de la somme versée",
+        example = "CASH",
+        nullable = true)
     @Size(max = 50, message = "methodePaiement trop long (50 caractères max)")
     private String methodePaiement;
 
@@ -106,8 +111,13 @@ public final class RetraitRequests {
   @Setter
   public static class Remettre {
 
-    @Schema(description = "Moyen de remise (code list METHODE_PAIEMENT)", example = "WAVE")
-    @NotBlank(message = "methodePaiement est obligatoire")
+    @Schema(
+        description =
+            "Moyen de remise parmi les moyens de réception de la tontine : CASH, WAVE ou"
+                + " ORANGE_MONEY (B57). Absent : moyen préféré du membre, sinon espèces, sinon le"
+                + " premier proposé. Frais Wave (1 % plafonné) retirés de la somme versée",
+        example = "WAVE",
+        nullable = true)
     @Size(max = 50, message = "methodePaiement trop long (50 caractères max)")
     private String methodePaiement;
 

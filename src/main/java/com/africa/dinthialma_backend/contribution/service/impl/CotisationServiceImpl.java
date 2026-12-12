@@ -42,6 +42,7 @@ import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.calendrier.EcheancesTour;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineType;
@@ -120,6 +121,7 @@ public class CotisationServiceImpl implements CotisationService {
         cycle, echeance, membre, "Vous avez déjà enregistré une cotisation pour cette échéance");
 
     validateMontantCotisation(tontine, request.getMontant());
+    verifierMethodeAcceptee(tontine, request.getMethodePaiement());
 
     Cotisation cotisation =
         Cotisation.builder()
@@ -241,6 +243,7 @@ public class CotisationServiceImpl implements CotisationService {
         cycle, echeance, membre, "Une cotisation existe déjà pour ce membre sur cette échéance");
 
     validateMontantCotisation(tontine, request.getMontant());
+    verifierMethodeAcceptee(tontine, request.getMethodePaiement());
     verifierDatePaiement(request.getDatePaiement(), cycle);
 
     Cotisation cotisation =
@@ -675,6 +678,26 @@ public class CotisationServiceImpl implements CotisationService {
     return FichierExport.csv("cotisations-" + tontineId + ".csv", csv.toBytes());
   }
 
+  /**
+   * Moyen de paiement accepté par le gestionnaire pour cette tontine (B57), sinon 400 {@code
+   * METHODE_NON_ACCEPTEE} avec les moyens acceptés dans {@code data}.
+   */
+  private static void verifierMethodeAcceptee(Tontine tontine, String methode)
+      throws CustomException {
+    if (methode == null) {
+      return;
+    }
+    List<MoyenPaiement> acceptes = tontine.getMoyensPaiementEffectifs();
+    MoyenPaiement moyen = MoyenPaiement.deCode(methode.trim());
+    if (moyen == null || !acceptes.contains(moyen)) {
+      throw new BadRequestException(
+          "Le gestionnaire n'accepte pas ce moyen de paiement pour cette tontine. Moyens acceptés : "
+              + String.join(", ", acceptes.stream().map(Enum::name).toList()),
+          ErrorCode.METHODE_NON_ACCEPTEE,
+          Map.of("moyensAcceptes", acceptes));
+    }
+  }
+
   /** Origine lisible dans l'export (B41). */
   private static String libelleOrigine(OrigineCotisation origine) {
     if (origine == null) {
@@ -774,6 +797,7 @@ public class CotisationServiceImpl implements CotisationService {
     }
 
     if (request.getMethodePaiement() != null) {
+      verifierMethodeAcceptee(tontine, request.getMethodePaiement());
       auditService.log(
           caller,
           "cotisations",
