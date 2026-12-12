@@ -68,6 +68,7 @@
 | B54 | Petites suites de FR29 : champ `montant` dans la notification `RETRAIT_REMIS`, `soldeLe` dans `recap/{cycleId}` | Alertes, Récap tour | P2 — **à faire** (0,25 j, voir 7.5) |
 | B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **à faire** (0,25 j, voir 7.5) |
 | B57 | Moyens de paiement des cotisations et de réception du jackpot, choisis par le gestionnaire ; frais des opérateurs | Créer, Payer, Encaisser, Remise, Réglages | P1 — lots 1, 2 et 3 **faits** (V050, V051, V052, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.6) |
+| B58 | Retours du front pour FR39 : moyens de paiement dans `/me/summary`, simulation publique des frais, somme versée dans `/me/jackpots`, schémas OpenAPI dédoublonnés | Payer, Je cotise, Mes jackpots, assistant de création | P1 — **fait** le 2026-12-12 (sans migration, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.7) |
 | B56 | Règles d'abandon déclarées à la création : remboursement à la clôture ou immédiat, commission de retrait, tour de remboursement en rotative | Créer, Réglages, Membres, Retraits, Clôture | P1 — **spécifié** (2026-11-28, voir 7.4) ; `regleRetrait` figée hors BROUILLON **faite** (branche `feature/b41-lot2-affichage-reprise`) ; lots 1 et 2 **à faire** |
 
 ---
@@ -1041,7 +1042,7 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
   - **Répartition finale** : chaque part reçoit `moyenRemise` (préféré, sinon espèces…), `fraisRemise`, `montantVerse` (membre soldé : sans moyen) ; dans `CycleResponse.distributionParMembre`, `GET /distribution` (+ `totalFraisRemise`) ; notifications in-app et WhatsApp avec la somme versée.
   - `PATCH /v1/tontines/{id}/distribution/{membreId}/moyen-remise` `{moyen}` (gestionnaire) : frais recalculés sur la part nette, audité.
   - **Écarts assumés** : la demande du membre ne porte pas de moyen (son préféré s'applique à la remise) ; le WhatsApp `RETRAIT_REMIS` garde le montant brut ; aperçu d'un retrait partiel : le front calcule depuis `GET /v1/public/frais-paiement` ; `/me/jackpots` et `/me/activite` gardent le montant net ; lignes antérieures à V052 : moyen, frais et versé vides.
-  - Tests : `RetraitEpargneServiceImplTest.MoyenEtFrais`, `DistributionServiceImplTest`, `CycleServiceImplTest.DistributionAvecRetraits#moyenEtFrais`, IT `MoyensPaiementIT#moyensSurEpargne` (non exécuté : Docker arrêté).
+  - Tests : `RetraitEpargneServiceImplTest.MoyenEtFrais`, `DistributionServiceImplTest`, `CycleServiceImplTest.DistributionAvecRetraits#moyenEtFrais`, IT `MoyensPaiementIT#moyensSurEpargne` (passé le 2026-12-12).
 - **Découpage proposé** : lot 1 règles à la création + commission sur les retraits événementiels + part « tontine » dans la distribution finale (2 à 3 j) · lot 2 abandon en rotative : tour de remboursement à montants par membre, tours sans bénéficiaire retirés, montant dû, points en suspens, marqué remboursé, part « tontine » (4 à 5 j, à réestimer : le montant variable par membre touche cotisations, récaps, rappels et jackpot prévu).
 
 ### 7.5 Petites suites (B54, B55)
@@ -1132,5 +1133,26 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
   - **Répartition finale** : chaque part reçoit `moyenRemise` (préféré, sinon espèces…), `fraisRemise`, `montantVerse` (membre soldé : sans moyen) ; dans `CycleResponse.distributionParMembre`, `GET /distribution` (+ `totalFraisRemise`) ; notifications in-app et WhatsApp avec la somme versée.
   - `PATCH /v1/tontines/{id}/distribution/{membreId}/moyen-remise` `{moyen}` (gestionnaire) : frais recalculés sur la part nette, audité.
   - **Écarts assumés** : la demande du membre ne porte pas de moyen (son préféré s'applique à la remise) ; le WhatsApp `RETRAIT_REMIS` garde le montant brut ; aperçu d'un retrait partiel : le front calcule depuis `GET /v1/public/frais-paiement` ; `/me/jackpots` et `/me/activite` gardent le montant net ; lignes antérieures à V052 : moyen, frais et versé vides.
-  - Tests : `RetraitEpargneServiceImplTest.MoyenEtFrais`, `DistributionServiceImplTest`, `CycleServiceImplTest.DistributionAvecRetraits#moyenEtFrais`, IT `MoyensPaiementIT#moyensSurEpargne` (non exécuté : Docker arrêté).
+  - Tests : `RetraitEpargneServiceImplTest.MoyenEtFrais`, `DistributionServiceImplTest`, `CycleServiceImplTest.DistributionAvecRetraits#moyenEtFrais`, IT `MoyensPaiementIT#moyensSurEpargne` (passé le 2026-12-12).
 - **Découpage proposé** : lot 1 moyens de cotisation (champs, numéros du gestionnaire, contrôle, référentiel, `montantAEnvoyer`) · lot 2 moyens de réception (champs, choix du membre, frais à la remise, aperçu) · lot 3 épargne (retraits et répartition finale).
+
+### 7.7 Retours du front pour FR39 (B58, 2026-12-12)
+
+#### B58 — Moyens de paiement lisibles sans appel supplémentaire, aucun calcul de frais côté front
+
+- **Constat (front, diagnostic FR39)** : l'écran Payer et « Je cotise » lisent `/me/summary`, qui n'avait pas les moyens de paiement (écart assumé du lot 1 de B57). Le front aurait dû recalculer lui-même les frais pour un montant libre, l'aperçu d'un retrait partiel et les exemples de l'assistant (tontine pas encore créée), en dupliquant la règle « arrondi au franc supérieur, plafond Wave ». De plus, des schémas OpenAPI homonymes masquaient des champs dans `api-docs.json`.
+
+- **Fait le 2026-12-12, à mettre en production** (sans migration) :
+  - **R1 — `/me/summary`** : chaque tontine (`TontineCotisant`) porte `moyensPaiement`, `moyensRemise`, `numeroWave`, `numeroOrangeMoney` et `montantAEnvoyer` (absent si le montant est libre), calculés comme dans `TontineResponse`. Payer fonctionne sans `GET /v1/tontines/{id}` et hors connexion avec le résumé en cache.
+  - **R2 — `GET /v1/public/frais-paiement/simulation?montant=5000`** (public, sans effet en base) : `?moyens=` répétable, les trois par défaut (ordre CASH, WAVE, ORANGE_MONEY) ; réponse `{ montant, montantAEnvoyer: {CASH, WAVE, ORANGE_MONEY}, remise: [RemiseParMoyen] }`, même calcul que les tontines et les aperçus de remise. Montant absent, nul, négatif ou avec décimales → 400 `VALIDATION_ERROR`. Le front n'a plus aucun calcul de frais.
+  - **R3 — schémas OpenAPI** : `CycleResponse.GagnantInfo` publié sous `GagnantCycleInfo` (`moyenRemise`, `fraisRemise`, `montantVerse` visibles) ; `BeneficiaireHistoriqueResponse.GagnantInfo` garde `GagnantInfo`. Autres homonymes trouvés et renommés : `DemandeRetraitRequest`, `RefusRetraitRequest`, `DemandePrioriteRequest`, `RefusPrioriteRequest`, `RefusDemandeAdhesionRequest` (**les noms des types générés changent côté front**).
+  - **R4 — réponses typées** : `GET /v1/public/frais-paiement` (liste de `FraisMoyenPaiementResponse`), `PUT /v1/admin/frais-paiement/{id}`, et `data` des trois `PATCH …/moyen-remise` : membre → `MembreResponse` ; gagnant → `CycleResponse` (le tour relu) ; répartition → `DistributionFinaleResponse`.
+  - **R5 — `/me/jackpots`** : chaque `JackpotRecu` (jackpot et distribution finale) porte `moyenRemise`, `fraisRemise` et `montantVerse` ; absents pour une remise antérieure à V051 / V052.
+  - **R6 — correctifs** :
+    - descriptions de `methodePaiement` (déclaration, saisie, correction) : CASH, WAVE, ORANGE_MONEY parmi les moyens acceptés ; la liste des types de notification de la documentation est tirée de l'énumération (plus de nombre en dur) ;
+    - `data.moyensAcceptes` (liste de codes, ex. `["CASH","WAVE"]`) désormais présent sur **tous** les `MOYEN_REMISE_NON_ACCEPTE` (il manquait au choix du membre et au changement de moyen d'un gagnant), comme sur `METHODE_NON_ACCEPTEE` ;
+    - liens des notifications vérifiés par les tests : `JACKPOT_DISTRIBUE` → `tontineId` + `cycleId` (+ `membreId`) ; `RETRAIT_REMIS` → `tontineId` + `membreId` ; `NUMERO_PAIEMENT_MODIFIE` → `tontineId`.
+
+- **Écarts de B57 levés** : `montantAEnvoyer` dans `/me/summary` (lot 1) ; montant libre et retrait partiel calculés par le backend (lots 1 et 3) ; `/me/jackpots` avec le moyen et la somme versée (lot 3). Restent : `/me/activite` garde le montant net ; WhatsApp `RETRAIT_REMIS` et annonce des gagnants avec le montant brut.
+
+- Tests : `FraisPaiementServiceImplTest` (simulation), `MeServiceImplTest` (résumé, jackpots), liens dans `CycleServiceImplTest` et `RetraitEpargneServiceImplTest` ; IT `MoyensPaiementIT#simulationDesFrais` (+ résumé, liens, jackpots), `RetraitsEpargneIT` (liens `RETRAIT_REMIS`), `OpenApiIT` (schémas publiés).
