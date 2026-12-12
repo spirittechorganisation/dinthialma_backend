@@ -57,6 +57,17 @@ public class RetraitEpargne extends BaseEntity {
   @Column(name = "frais", nullable = false, precision = 12, scale = 2)
   private BigDecimal frais;
 
+  /**
+   * Frais de l'opérateur retirés de la somme remise selon le moyen (B57, lot 3 : Wave 1 % plafonné)
+   * ; null pour une demande pas encore remise ou un retrait antérieur à V052.
+   */
+  @Column(name = "frais_remise", precision = 12, scale = 2)
+  private BigDecimal fraisRemise;
+
+  /** Somme versée au membre = montant − fraisRemise (B57) ; null avant la remise ou V052. */
+  @Column(name = "montant_verse", precision = 12, scale = 2)
+  private BigDecimal montantVerse;
+
   @Enumerated(EnumType.STRING)
   @Column(name = "statut", nullable = false, length = 20)
   private StatutRetrait statut;

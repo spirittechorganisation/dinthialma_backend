@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.me.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -53,9 +54,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class MeController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final MeService meService;
   private final RequestHeaderParser headerParser;
 
@@ -89,7 +87,11 @@ public class MeController {
     MeSummaryResponse summary = meService.getSummary(keycloakId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ME_SUMMARY_SUCCESS, summary));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_SUMMARY_SUCCESS,
+            summary));
   }
 
   // ─── Fil d'activité ──────────────────────────────────────────────────────
@@ -137,7 +139,11 @@ public class MeController {
         meService.getActivite(keycloakId, mode, tontineId, types, statut, pageable);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ME_ACTIVITE_SUCCESS, page));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_ACTIVITE_SUCCESS,
+            page));
   }
 
   @GetMapping("/activite/export")
@@ -193,7 +199,11 @@ public class MeController {
     MesJackpotsResponse response = meService.getJackpots(keycloakId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ME_JACKPOTS_SUCCESS, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_JACKPOTS_SUCCESS,
+            response));
   }
 
   // ─── Je gère : validation groupée ────────────────────────────────────────
@@ -228,7 +238,10 @@ public class MeController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ME_VALIDATION_GROUPEE_SUCCESS, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_VALIDATION_GROUPEE_SUCCESS,
+            response));
   }
 
   // ─── Je gère : paiements de mes tontines ─────────────────────────────────
@@ -277,6 +290,9 @@ public class MeController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ME_GESTION_COTISATIONS_SUCCESS, cotisations));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_GESTION_COTISATIONS_SUCCESS,
+            cotisations));
   }
 }

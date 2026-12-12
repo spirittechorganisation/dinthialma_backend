@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.contribution.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -38,9 +39,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class RepriseController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final RepriseService repriseService;
   private final RequestHeaderParser headerParser;
 
@@ -63,7 +61,11 @@ public class RepriseController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     RepriseResponse response = repriseService.lire(keycloakId, tontineId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.REPRISE_SUCCESS, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.REPRISE_SUCCESS,
+            response));
   }
 
   @PutMapping
@@ -100,7 +102,11 @@ public class RepriseController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     RepriseResponse response = repriseService.enregistrer(keycloakId, tontineId, request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.REPRISE_UPDATED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.REPRISE_UPDATED,
+            response));
   }
 
   @PostMapping("/figer")
@@ -125,6 +131,10 @@ public class RepriseController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     RepriseResponse response = repriseService.figer(keycloakId, tontineId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.REPRISE_FIGEE, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.REPRISE_FIGEE,
+            response));
   }
 }

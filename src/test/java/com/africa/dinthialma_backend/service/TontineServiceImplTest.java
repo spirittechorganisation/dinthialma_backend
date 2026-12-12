@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
@@ -32,6 +34,8 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.calendrier.Rythme;
 import com.africa.dinthialma_backend.tontine.codeList.CommissionType;
@@ -68,6 +72,7 @@ import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -102,6 +107,7 @@ class TontineServiceImplTest {
   @Mock private AuditService auditService;
   @Mock private NotificationService notificationService;
   @Mock private CommissionService commissionService;
+  @Mock private FraisPaiementService fraisPaiementService;
 
   /** « Aujourd'hui » fixé au 01/12/2025 (B46) : les dates fixes des tests restent futures. */
   @Spy private Clock horloge = Clock.fixed(Instant.parse("2025-12-01T10:00:00Z"), ZoneOffset.UTC);
@@ -1223,6 +1229,180 @@ class TontineServiceImplTest {
               e ->
                   assertThat(((CustomException) e).getCode())
                       .isEqualTo(ErrorCode.REMISE_AUTOMATIQUE_NON_DISPONIBLE));
+    }
+  }
+
+  @Nested
+  @DisplayName("B57 lot 1 : moyens de paiement des cotisations")
+  class MoyensDePaiement {
+
+    @Test
+    @DisplayName(
+        "création : les trois moyens par défaut, numéros = téléphone du gestionnaire, montant à"
+            + " envoyer par moyen ; montant libre : pas de montant à envoyer")
+    void creationParDefaut() throws Exception {
+      when(fraisPaiementService.montantsAEnvoyer(any(), any()))
+          .thenReturn(
+              Map.of(
+                  MoyenPaiement.CASH, new BigDecimal("5000"),
+                  MoyenPaiement.ORANGE_MONEY, new BigDecimal("5040")));
+
+      TontineResponse t = service.createTontine(gestionnaire.getKeycloakId(), rotative());
+
+      assertThat(t.getMoyensPaiement())
+          .containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE, MoyenPaiement.ORANGE_MONEY);
+      assertThat(t.getNumeroWave()).isEqualTo(gestionnaire.getPhone());
+      assertThat(t.getNumeroOrangeMoney()).isEqualTo(gestionnaire.getPhone());
+      assertThat(t.getMoyensRemise())
+          .containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE, MoyenPaiement.ORANGE_MONEY);
+      assertThat(t.getMontantAEnvoyer().get(MoyenPaiement.ORANGE_MONEY))
+          .isEqualByComparingTo("5040");
+
+      CreateTontineRequest libre = requeteEvenementielle();
+      libre.setMontantLibre(true);
+      libre.setMontant(null);
+      assertThat(service.createTontine(gestionnaire.getKeycloakId(), libre).getMontantAEnvoyer())
+          .isNull();
+    }
+
+    @Test
+    @DisplayName(
+        "création : moyens choisis (ordre normalisé, sans doublon), numéro normalisé ; liste vide"
+            + " ou numéro invalide -> INVALID_PARAMETER")
+    void creationChoisie() throws Exception {
+      CreateTontineRequest r = rotative();
+      r.setMoyensPaiement(List.of(MoyenPaiement.WAVE, MoyenPaiement.CASH, MoyenPaiement.WAVE));
+      r.setNumeroWave(" +221 77 000 00 01 ");
+
+      TontineResponse t = service.createTontine(gestionnaire.getKeycloakId(), r);
+
+      assertThat(t.getMoyensPaiement()).containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE);
+      assertThat(t.getNumeroWave()).isEqualTo("221770000001");
+      assertThat(t.getNumeroOrangeMoney()).isNull();
+
+      CreateTontineRequest vide = rotative();
+      vide.setMoyensPaiement(List.of());
+      assertThatThrownBy(() -> service.createTontine(gestionnaire.getKeycloakId(), vide))
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getCode())
+                      .isEqualTo(ErrorCode.INVALID_PARAMETER));
+      CreateTontineRequest mauvais = rotative();
+      mauvais.setNumeroOrangeMoney("77-abc");
+      assertThatThrownBy(() -> service.createTontine(gestionnaire.getKeycloakId(), mauvais))
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getCode())
+                      .isEqualTo(ErrorCode.INVALID_PARAMETER));
+    }
+
+    @Test
+    @DisplayName("numéros de réception invisibles pour un non-membre")
+    void numerosPrives() throws Exception {
+      tontine.setStatut(TontineStatut.ACTIVE);
+      User awa = Fixtures.user("Awa");
+      when(userRepository.findByKeycloakId(awa.getKeycloakId())).thenReturn(Optional.of(awa));
+      lenient()
+          .when(roleRepository.existsByUserIdAndRole(awa.getId(), UserRole.SUPER_ADMIN))
+          .thenReturn(true);
+
+      TontineResponse vue = service.getTontine(awa.getKeycloakId(), tontine.getId());
+
+      assertThat(vue.getMoyensPaiement()).isNotEmpty();
+      assertThat(vue.getNumeroWave()).isNull();
+      assertThat(service.getTontine(gestionnaire.getKeycloakId(), tontine.getId()).getNumeroWave())
+          .isEqualTo(gestionnaire.getPhone());
+    }
+
+    @Test
+    @DisplayName(
+        "BROUILLON : moyens et numéros modifiables (PUT et réglages), audités, sans notification")
+    void brouillon() throws Exception {
+      UpdateTontineRequest put = new UpdateTontineRequest();
+      put.setMoyensPaiement(List.of(MoyenPaiement.ORANGE_MONEY));
+      put.setNumeroOrangeMoney("221770000002");
+
+      TontineResponse t = service.updateTontine(gestionnaire.getKeycloakId(), tontine.getId(), put);
+
+      assertThat(t.getMoyensPaiement()).containsExactly(MoyenPaiement.ORANGE_MONEY);
+      assertThat(t.getNumeroOrangeMoney()).isEqualTo("221770000002");
+      verify(auditService)
+          .log(
+              gestionnaire,
+              "tontines",
+              tontine.getId(),
+              "moyensPaiement",
+              "CASH,WAVE,ORANGE_MONEY",
+              "ORANGE_MONEY");
+
+      ModifierReglagesRequest reglages = new ModifierReglagesRequest();
+      reglages.setMoyensPaiement(List.of(MoyenPaiement.CASH));
+      reglages.setMoyensRemise(List.of(MoyenPaiement.WAVE, MoyenPaiement.CASH));
+      reglages.setNumeroWave("221770000003");
+      service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), reglages);
+      assertThat(tontine.getMoyensPaiement()).containsExactly(MoyenPaiement.CASH);
+      assertThat(tontine.getMoyensRemise()).containsExactly(MoyenPaiement.CASH, MoyenPaiement.WAVE);
+      verify(auditService)
+          .log(
+              gestionnaire,
+              "tontines",
+              tontine.getId(),
+              "moyensRemise",
+              "CASH,WAVE,ORANGE_MONEY",
+              "CASH,WAVE");
+      verify(notificationService, never())
+          .notify(any(), eq(NotificationType.NUMERO_PAIEMENT_MODIFIE), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName(
+        "tontine active : moyens figés (MOYENS_NON_MODIFIABLES, même liste acceptée) ; nouveau"
+            + " numéro -> membres actifs prévenus")
+    void active() throws Exception {
+      tontine.setStatut(TontineStatut.ACTIVE);
+      tontine.setMoyensPaiement(List.of(MoyenPaiement.CASH, MoyenPaiement.WAVE));
+      ModifierReglagesRequest remise = new ModifierReglagesRequest();
+      remise.setMoyensRemise(List.of(MoyenPaiement.WAVE));
+      assertThatThrownBy(
+              () -> service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), remise))
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getCode())
+                      .isEqualTo(ErrorCode.MOYENS_NON_MODIFIABLES));
+      ModifierReglagesRequest autres = new ModifierReglagesRequest();
+      autres.setMoyensPaiement(List.of(MoyenPaiement.CASH));
+      assertThatThrownBy(
+              () -> service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), autres))
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getCode())
+                      .isEqualTo(ErrorCode.MOYENS_NON_MODIFIABLES));
+
+      when(membreRepository.findByTontine_IdAndStatutAndDeletedAtIsNull(
+              tontine.getId(), MembreStatut.ACTIF))
+          .thenReturn(
+              List.of(
+                  Fixtures.membre(tontine, Fixtures.user("M1"), 1),
+                  Fixtures.membre(tontine, Fixtures.user("M2"), 2)));
+      ModifierReglagesRequest numero = new ModifierReglagesRequest();
+      numero.setMoyensPaiement(List.of(MoyenPaiement.WAVE, MoyenPaiement.CASH));
+      numero.setNumeroWave("221770000004");
+
+      service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), numero);
+
+      assertThat(tontine.getNumeroWave()).isEqualTo("221770000004");
+      verify(notificationService, times(2))
+          .notify(
+              any(),
+              eq(NotificationType.NUMERO_PAIEMENT_MODIFIE),
+              anyString(),
+              contains("Wave : 221770000004"),
+              eq(tontine.getId()));
+
+      // Même numéro : rien ne change, personne n'est prévenu à nouveau
+      service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), numero);
+      verify(notificationService, times(2))
+          .notify(any(), eq(NotificationType.NUMERO_PAIEMENT_MODIFIE), any(), any(), any());
     }
   }
 

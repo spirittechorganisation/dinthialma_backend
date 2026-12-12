@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.me.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -30,9 +31,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class QrController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final QrService qrService;
   private final RequestHeaderParser headerParser;
 
@@ -53,7 +51,10 @@ public class QrController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.ME_QR_SUCCESS, qrService.getMonQr(keycloakId)));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_QR_SUCCESS,
+            qrService.getMonQr(keycloakId)));
   }
 
   @PostMapping("/v1/me/qr/regenerer")
@@ -72,8 +73,8 @@ public class QrController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.ME_QR_SUCCESS,
             qrService.regenererMonQr(keycloakId)));
   }
@@ -106,8 +107,8 @@ public class QrController {
     String keycloakId = headerParser.extractKeycloakId(httpRequest);
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.QR_RESOLVE_SUCCESS,
             qrService.resoudre(keycloakId, token)));
   }

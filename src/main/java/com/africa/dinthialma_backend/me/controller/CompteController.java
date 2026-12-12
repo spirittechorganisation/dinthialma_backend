@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.me.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -39,9 +40,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class CompteController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final CompteService compteService;
   private final RequestHeaderParser headerParser;
 
@@ -68,7 +66,11 @@ public class CompteController {
         headerParser.extractSessionId(httpRequest),
         request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ME_PASSWORD_CHANGED, null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_PASSWORD_CHANGED,
+            null));
   }
 
   @GetMapping("/preferences")
@@ -87,8 +89,8 @@ public class CompteController {
       throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.ME_PREFERENCES_SUCCESS,
             compteService.getPreferences(headerParser.extractKeycloakId(httpRequest))));
   }
@@ -112,8 +114,8 @@ public class CompteController {
       throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.ME_PREFERENCES_SUCCESS,
             compteService.savePreferences(
                 headerParser.extractKeycloakId(httpRequest), preferences)));
@@ -136,8 +138,8 @@ public class CompteController {
       throws CustomException {
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS,
-            OK,
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
             ResponseMessageConstants.ME_SESSIONS_SUCCESS,
             compteService.listerSessions(
                 headerParser.extractKeycloakId(httpRequest),
@@ -161,6 +163,10 @@ public class CompteController {
       throws CustomException {
     compteService.revoquerSession(headerParser.extractKeycloakId(httpRequest), sessionId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.ME_SESSION_REVOKED, null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ME_SESSION_REVOKED,
+            null));
   }
 }

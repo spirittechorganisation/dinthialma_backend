@@ -3,6 +3,8 @@ package com.africa.dinthialma_backend.tontine.entity;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.common.base.BaseEntity;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.entity.MoyensPaiementConverter;
 import com.africa.dinthialma_backend.tontine.calendrier.Rythme;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
 import com.africa.dinthialma_backend.tontine.codeList.ModeCycle;
@@ -13,6 +15,7 @@ import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineType;
 import com.africa.dinthialma_backend.tontine.codeList.UniteRythme;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -24,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -203,6 +207,50 @@ public class Tontine extends BaseEntity {
     return ouvertureTours != null ? ouvertureTours : OuvertureTours.A_LA_REMISE;
   }
 
+  /**
+   * Moyens de cotisation acceptés (B57) ; non renseignés (objet non enregistré) : tous, sans
+   * contrôle.
+   */
+  public List<MoyenPaiement> getMoyensPaiementEffectifs() {
+    return moyensPaiement != null && !moyensPaiement.isEmpty()
+        ? moyensPaiement
+        : List.of(MoyenPaiement.values());
+  }
+
+  /** Moyens de réception proposés (B57, lot 2) ; non renseignés (objet non enregistré) : tous. */
+  public List<MoyenPaiement> getMoyensRemiseEffectifs() {
+    return moyensRemise != null && !moyensRemise.isEmpty()
+        ? moyensRemise
+        : List.of(MoyenPaiement.values());
+  }
+
+  /**
+   * Moyen de réception retenu pour un membre (B57, lot 2) : son préféré s'il est proposé, sinon les
+   * espèces si elles le sont, sinon le premier moyen proposé.
+   */
+  public MoyenPaiement moyenRemisePour(MoyenPaiement prefere) {
+    List<MoyenPaiement> proposes = getMoyensRemiseEffectifs();
+    if (prefere != null && proposes.contains(prefere)) {
+      return prefere;
+    }
+    return proposes.contains(MoyenPaiement.CASH) ? MoyenPaiement.CASH : proposes.get(0);
+  }
+
+  /**
+   * Numéro de réception du gestionnaire pour un moyen accepté (B57) : celui de la tontine, sinon le
+   * téléphone de son compte ; null pour les espèces ou un moyen non accepté.
+   */
+  public String numeroReception(MoyenPaiement moyen) {
+    if (moyen == MoyenPaiement.CASH || !getMoyensPaiementEffectifs().contains(moyen)) {
+      return null;
+    }
+    String numero = moyen == MoyenPaiement.WAVE ? numeroWave : numeroOrangeMoney;
+    if (numero != null) {
+      return numero;
+    }
+    return creePar != null ? creePar.getPhone() : null;
+  }
+
   /** Règle de retrait ; INTERDIT si non renseignée. */
   public RegleRetrait getRegleRetraitEffectif() {
     return regleRetrait != null ? regleRetrait : RegleRetrait.INTERDIT;
@@ -226,6 +274,27 @@ public class Tontine extends BaseEntity {
   /** Reprise figée (B41) : soldes de départ plus modifiables ; null = ouverte. */
   @Column(name = "reprise_figee_le")
   private LocalDateTime repriseFigeeLe;
+
+  /**
+   * Moyens par lesquels le gestionnaire accepte les cotisations (B57) ; les trois pour une nouvelle
+   * tontine, CASH pour les tontines antérieures à V050.
+   */
+  @Convert(converter = MoyensPaiementConverter.class)
+  @Column(name = "moyens_paiement", nullable = false, length = 100)
+  private List<MoyenPaiement> moyensPaiement;
+
+  /** Moyens de réception du jackpot proposés aux membres (B57, lot 2) ; les trois par défaut. */
+  @Convert(converter = MoyensPaiementConverter.class)
+  @Column(name = "moyens_remise", nullable = false, length = 100)
+  private List<MoyenPaiement> moyensRemise;
+
+  /** Numéro Wave de réception du gestionnaire (B57) ; null = téléphone de son compte. */
+  @Column(name = "numero_wave", length = 20)
+  private String numeroWave;
+
+  /** Numéro Orange Money de réception du gestionnaire (B57) ; null = téléphone de son compte. */
+  @Column(name = "numero_orange_money", length = 20)
+  private String numeroOrangeMoney;
 
   @Column(name = "code_invitation", length = 20)
   private String codeInvitation;

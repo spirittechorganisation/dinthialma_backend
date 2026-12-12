@@ -24,6 +24,8 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.codeList.CommissionType;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
@@ -67,6 +69,7 @@ class RemiseServiceImplTest {
   @Mock private TontineCommissionRepository commissionRepository;
   @Mock private TontineMembreRepository membreRepository;
   @Mock private NotificationService notificationService;
+  @Mock private FraisPaiementService fraisPaiementService;
   @InjectMocks private RemiseServiceImpl service;
 
   private User gestionnaire;
@@ -105,6 +108,8 @@ class RemiseServiceImplTest {
 
   @BeforeEach
   void setUp() throws Exception {
+    lenient().when(fraisPaiementService.fraisRemise(any(), any())).thenReturn(BigDecimal.ZERO);
+    lenient().when(fraisPaiementService.remises(any(), any())).thenReturn(List.of());
     gestionnaire = Fixtures.user("Gestionnaire");
     kc = gestionnaire.getKeycloakId();
     tontine = Fixtures.tontine(gestionnaire);
@@ -319,6 +324,54 @@ class RemiseServiceImplTest {
               contains("900"),
               eq(tontine.getId()),
               any());
+    }
+
+    @Test
+    @DisplayName(
+        "B57 : complément par Wave -> frais du complément cumulés, somme versée mise à jour ;"
+            + " remise antérieure à V051 : versé = reçu + complément net")
+    void complementParWave() {
+      cycle.setModeRemise(ModeRemise.DISPONIBLE);
+      cycle.setMontantJackpot(new BigDecimal("3000"));
+      cycle.setMontantCommission(new BigDecimal("300"));
+      cycle.setMontantNet(new BigDecimal("2700"));
+      cycle.setMontantNetPrevu(new BigDecimal("3600"));
+      valides(4);
+      commissionDe("10");
+      CycleGagnant wave = gagnant(membres.get(0), "2700");
+      wave.setMoyenRemise(MoyenPaiement.WAVE);
+      wave.setFraisRemise(new BigDecimal("27"));
+      wave.setMontantVerse(new BigDecimal("2673"));
+      when(gagnantRepository.findByCycle_IdAndDeletedAtIsNull(cycle.getId()))
+          .thenReturn(List.of(wave));
+      when(fraisPaiementService.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("900")))
+          .thenReturn(new BigDecimal("9"));
+
+      service.regulariser(cycle);
+
+      assertThat(wave.getMontantRecu()).isEqualByComparingTo("3600");
+      assertThat(wave.getFraisRemise()).isEqualByComparingTo("36");
+      assertThat(wave.getMontantVerse()).isEqualByComparingTo("3564");
+    }
+
+    @Test
+    @DisplayName("B57 : remise antérieure (sans moyen ni versé) -> versé = reçu + complément")
+    void complementRemiseAncienne() {
+      cycle.setModeRemise(ModeRemise.DISPONIBLE);
+      cycle.setMontantJackpot(new BigDecimal("3000"));
+      cycle.setMontantCommission(new BigDecimal("300"));
+      cycle.setMontantNet(new BigDecimal("2700"));
+      cycle.setMontantNetPrevu(new BigDecimal("3600"));
+      valides(4);
+      commissionDe("10");
+      CycleGagnant ancien = gagnant(membres.get(0), "2700");
+      when(gagnantRepository.findByCycle_IdAndDeletedAtIsNull(cycle.getId()))
+          .thenReturn(List.of(ancien));
+
+      service.regulariser(cycle);
+
+      assertThat(ancien.getFraisRemise()).isEqualByComparingTo("0");
+      assertThat(ancien.getMontantVerse()).isEqualByComparingTo("3600");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.member.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -9,6 +10,7 @@ import com.africa.dinthialma_backend.member.dto.AddMembreRequest;
 import com.africa.dinthialma_backend.member.dto.MembreResponse;
 import com.africa.dinthialma_backend.member.dto.UpdateMembreStatutRequest;
 import com.africa.dinthialma_backend.member.service.interfaces.MembreService;
+import com.africa.dinthialma_backend.paiement.dto.ChoisirMoyenRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -55,10 +57,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Membres", description = "Gestion des cotisants d'une tontine")
 @SecurityRequirement(name = "bearerAuth")
 public class MembreController {
-
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-  private static final int CREATED = 201;
 
   private final MembreService membreService;
   private final RequestHeaderParser headerParser;
@@ -126,7 +124,11 @@ public class MembreController {
             keycloakId, tontineId, statut, q, cycleId, echeanceId, aPaye, pageable);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.MEMBER_LIST_SUCCESS, membres));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MEMBER_LIST_SUCCESS,
+            membres));
   }
 
   // ─── Ajout ───────────────────────────────────────────────────────────────
@@ -173,7 +175,10 @@ public class MembreController {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new CustomResponse(
-                SUCCESS, CREATED, ResponseMessageConstants.MEMBER_ADD_SUCCESS, response));
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.MEMBER_ADD_SUCCESS,
+                response));
   }
 
   // ─── Retrait ─────────────────────────────────────────────────────────────
@@ -209,7 +214,11 @@ public class MembreController {
     membreService.removeMembre(keycloakId, tontineId, membreId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.MEMBER_REMOVE_SUCCESS, null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MEMBER_REMOVE_SUCCESS,
+            null));
   }
 
   // ─── Modification du statut ──────────────────────────────────────────────
@@ -252,6 +261,35 @@ public class MembreController {
     MembreResponse response = membreService.updateStatut(keycloakId, tontineId, membreId, request);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.MEMBER_STATUT_UPDATED, response));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MEMBER_STATUT_UPDATED,
+            response));
+  }
+
+  @PatchMapping("/{membreId}/moyen-remise")
+  @Operation(
+      summary = "Choisir son moyen de réception du jackpot",
+      description =
+          "🔒 Le membre lui-même, ou le créateur de la tontine / SUPER_ADMIN (membre sans"
+              + " application). Moyen parmi `moyensRemise` de la tontine, sinon 400"
+              + " `MOYEN_REMISE_NON_ACCEPTE`. Appliqué d'office à ses prochaines remises (B57) ; sans"
+              + " choix : espèces si proposées, sinon le premier moyen proposé.")
+  public ResponseEntity<CustomResponse> choisirMoyenRemise(
+      @PathVariable UUID tontineId,
+      @PathVariable UUID membreId,
+      @RequestBody @Valid ChoisirMoyenRequest request,
+      HttpServletRequest httpRequest)
+      throws CustomException {
+    MembreResponse response =
+        membreService.choisirMoyenRemise(
+            headerParser.extractKeycloakId(httpRequest), tontineId, membreId, request.getMoyen());
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.MOYEN_REMISE_UPDATED,
+            response));
   }
 }

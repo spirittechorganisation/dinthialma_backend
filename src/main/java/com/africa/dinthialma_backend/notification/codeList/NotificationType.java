@@ -129,5 +129,11 @@ public enum NotificationType {
   RETRAIT_ACCEPTE,
 
   /** Demande de retrait refusée, avec le motif (B42, lot 2) (destinataire : membre). */
-  RETRAIT_REFUSE
+  RETRAIT_REFUSE,
+
+  /**
+   * Numéro Wave ou Orange Money de réception du gestionnaire modifié en cours de tontine (B57) : ne
+   * plus envoyer d'argent à l'ancien (destinataires : membres actifs).
+   */
+  NUMERO_PAIEMENT_MODIFIE
 }

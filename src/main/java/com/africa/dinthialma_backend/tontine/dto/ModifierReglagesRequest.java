@@ -1,9 +1,12 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.ModeRemise;
 import com.africa.dinthialma_backend.tontine.codeList.OuvertureTours;
 import com.africa.dinthialma_backend.tontine.codeList.RegleRetrait;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Size;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -49,4 +52,39 @@ public class ModifierReglagesRequest {
       example = "true",
       nullable = true)
   private Boolean remiseAutomatique;
+
+  @Schema(
+      description =
+          "Moyens par lesquels le gestionnaire accepte les cotisations (B57) : CASH, WAVE,"
+              + " ORANGE_MONEY, au moins un. En BROUILLON seulement (sinon 400 MOYENS_NON_MODIFIABLES, même liste acceptée) ; les numéros restent modifiables à tout moment, membres actifs prévenus (NUMERO_PAIEMENT_MODIFIE).",
+      example = "[\"CASH\", \"WAVE\", \"ORANGE_MONEY\"]")
+  @Size(min = 1, max = 3, message = "Entre 1 et 3 moyens de paiement")
+  private List<MoyenPaiement> moyensPaiement;
+
+  @Schema(
+      description =
+          "Moyens de réception du jackpot proposés aux membres (B57) : CASH, WAVE, ORANGE_MONEY,"
+              + " au moins un. En BROUILLON seulement (sinon 400 MOYENS_NON_MODIFIABLES, même liste acceptée). Frais à la charge du membre qui reçoit (Wave : 1 % plafonné,"
+              + " retiré du jackpot).",
+      example = "[\"CASH\", \"WAVE\", \"ORANGE_MONEY\"]")
+  @Size(min = 1, max = 3, message = "Entre 1 et 3 moyens de réception")
+  private List<MoyenPaiement> moyensRemise;
+
+  @Schema(
+      description =
+          "Numéro Wave de réception des cotisations (B57) ; absent = téléphone du compte du"
+              + " gestionnaire. Visible des seuls membres.",
+      example = "221770000000",
+      nullable = true)
+  @Size(max = 20, message = "Numéro trop long")
+  private String numeroWave;
+
+  @Schema(
+      description =
+          "Numéro Orange Money de réception des cotisations (B57) ; absent = téléphone du compte"
+              + " du gestionnaire. Visible des seuls membres.",
+      example = "221770000000",
+      nullable = true)
+  @Size(max = 20, message = "Numéro trop long")
+  private String numeroOrangeMoney;
 }

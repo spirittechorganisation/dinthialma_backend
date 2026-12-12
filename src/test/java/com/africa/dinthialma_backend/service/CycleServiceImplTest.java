@@ -41,6 +41,8 @@ import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.service.SchedulerService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.calendrier.Rythme;
 import com.africa.dinthialma_backend.tontine.codeList.CommissionType;
@@ -122,6 +124,7 @@ class CycleServiceImplTest {
   @Mock private RetraitEpargneRepository retraitRepository;
   @Mock private RepriseService repriseService;
   @Mock private RetraitEpargneService retraitService;
+  @Mock private FraisPaiementService fraisPaiementService;
   @InjectMocks private CycleServiceImpl service;
 
   private User gestionnaire;
@@ -131,6 +134,8 @@ class CycleServiceImplTest {
 
   @BeforeEach
   void setUp() {
+    lenient().when(fraisPaiementService.fraisRemise(any(), any())).thenReturn(BigDecimal.ZERO);
+    lenient().when(fraisPaiementService.remises(any(), any())).thenReturn(List.of());
     gestionnaire = Fixtures.user("Gestionnaire");
     etranger = Fixtures.user("Étranger");
     tontine = Fixtures.tontine(gestionnaire);
@@ -1900,6 +1905,60 @@ class CycleServiceImplTest {
       assertThat(r.getDistributionParMembre().get(0).getMontantNet()).isEqualByComparingTo("8000");
       assertThat(r.getMontantNet()).isEqualByComparingTo("8000");
     }
+
+    @Test
+    @DisplayName(
+        "B57 lot 3 : part versée par le moyen préféré, frais retirés ; membre soldé sans moyen"
+            + " ; notification avec la somme versée")
+    void moyenEtFrais() throws Exception {
+      List<TontineMembre> m = membresActifs(2);
+      TontineMembre awa = m.get(0);
+      TontineMembre binta = m.get(1);
+      awa.setMoyenRemisePrefere(MoyenPaiement.WAVE);
+      binta.setSoldeLe(LocalDateTime.now().minusDays(1));
+      CycleTontine c = cycleConnu(1, CycleStatut.EN_COURS);
+      c.setDateFin(LocalDate.now());
+      when(cycleRepository.findByTontine_IdAndDeletedAtIsNullOrderByNumeroCycleAsc(tontine.getId()))
+          .thenReturn(List.of(c));
+      when(cotisationRepository.findByTontine_IdAndStatutAndDeletedAtIsNull(
+              tontine.getId(), CotisationStatut.VALIDE))
+          .thenReturn(
+              List.of(
+                  cotisation(awa, c, CotisationStatut.VALIDE, "50000"),
+                  cotisation(binta, c, CotisationStatut.VALIDE, "8000")));
+      when(retraitRepository.sumRemisGroupByMembre(tontine.getId()))
+          .thenReturn(List.<Object[]>of(new Object[] {binta.getId(), new BigDecimal("8000")}));
+      when(fraisPaiementService.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("50000")))
+          .thenReturn(new BigDecimal("500"));
+
+      CycleResponse r = service.closeCycle(kc, tontine.getId(), c.getId());
+
+      Map<UUID, CycleResponse.MembreDistributionInfo> parts =
+          r.getDistributionParMembre().stream()
+              .collect(Collectors.toMap(CycleResponse.MembreDistributionInfo::getMembreId, d -> d));
+      assertThat(parts.get(awa.getId()).getMoyenRemise()).isEqualTo(MoyenPaiement.WAVE);
+      assertThat(parts.get(awa.getId()).getFraisRemise()).isEqualByComparingTo("500");
+      assertThat(parts.get(awa.getId()).getMontantVerse()).isEqualByComparingTo("49500");
+      assertThat(parts.get(binta.getId()).getMoyenRemise()).isNull();
+      assertThat(parts.get(binta.getId()).getMontantVerse()).isEqualByComparingTo("0");
+
+      ArgumentCaptor<List<DistributionEvenementielle>> lignes = ArgumentCaptor.forClass(List.class);
+      verify(distributionRepository).saveAll(lignes.capture());
+      assertThat(lignes.getValue())
+          .filteredOn(d -> d.getMoyenRemise() == MoyenPaiement.WAVE)
+          .singleElement()
+          .satisfies(d -> assertThat(d.getMontantVerse()).isEqualByComparingTo("49500"));
+      verify(notificationService)
+          .notify(
+              eq(awa.getUser().getId()),
+              eq(NotificationType.DISTRIBUTION_FINALE),
+              any(),
+              contains("49500 FCFA par Wave (500 F de frais)"),
+              eq(tontine.getId()),
+              any());
+      verify(whatsappService)
+          .sendDistributionFinale(eq(awa.getUser().getPhone()), any(), eq("49500"), eq("50000"));
+    }
   }
 
   @Nested
@@ -2084,6 +2143,118 @@ class CycleServiceImplTest {
               anyString(),
               any(),
               any());
+    }
+
+    @Test
+    @DisplayName(
+        "B57 : le gagnant reçoit par son moyen préféré, frais Wave retirés, notification avec la"
+            + " somme versée")
+    void moyenPrefereDuGagnant() {
+      List<TontineMembre> membres = membresActifs(2);
+      membres.get(0).setMoyenRemisePrefere(MoyenPaiement.WAVE);
+      when(cotisationRepository.findByCycle_IdAndStatutAndDeletedAtIsNull(
+              tour.getId(), CotisationStatut.VALIDE))
+          .thenReturn(List.of(cotisation(membres.get(0), tour, CotisationStatut.VALIDE, "1000")));
+      when(fraisPaiementService.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("1000")))
+          .thenReturn(new BigDecimal("10"));
+      ArgumentCaptor<CycleGagnant> capture = ArgumentCaptor.forClass(CycleGagnant.class);
+
+      assertThat(service.remettreAEcheance(tontine.getId(), tour.getId(), maintenant)).isTrue();
+
+      verify(gagnantRepository).save(capture.capture());
+      CycleGagnant g = capture.getValue();
+      assertThat(g.getMoyenRemise()).isEqualTo(MoyenPaiement.WAVE);
+      assertThat(g.getFraisRemise()).isEqualByComparingTo("10");
+      assertThat(g.getMontantVerse()).isEqualByComparingTo("990");
+      verify(notificationService)
+          .notify(
+              eq(membres.get(0).getUser().getId()),
+              eq(NotificationType.JACKPOT_DISTRIBUE),
+              anyString(),
+              contains("990 FCFA par Wave (10 F de frais)"),
+              eq(tontine.getId()),
+              any());
+    }
+
+    @Test
+    @DisplayName(
+        "B57 : sans préférence et espèces non proposées -> premier moyen proposé ; Orange Money"
+            + " affiché sans frais")
+    void moyenParDefaut() {
+      tontine.setMoyensRemise(List.of(MoyenPaiement.ORANGE_MONEY, MoyenPaiement.WAVE));
+      List<TontineMembre> membres = membresActifs(2);
+      when(cotisationRepository.findByCycle_IdAndStatutAndDeletedAtIsNull(
+              tour.getId(), CotisationStatut.VALIDE))
+          .thenReturn(List.of(cotisation(membres.get(0), tour, CotisationStatut.VALIDE, "1000")));
+      ArgumentCaptor<CycleGagnant> capture = ArgumentCaptor.forClass(CycleGagnant.class);
+
+      service.remettreAEcheance(tontine.getId(), tour.getId(), maintenant);
+
+      verify(gagnantRepository).save(capture.capture());
+      assertThat(capture.getValue().getMoyenRemise()).isEqualTo(MoyenPaiement.ORANGE_MONEY);
+      verify(notificationService)
+          .notify(
+              eq(membres.get(0).getUser().getId()),
+              eq(NotificationType.JACKPOT_DISTRIBUE),
+              anyString(),
+              contains("1000 FCFA par Orange Money ·"),
+              eq(tontine.getId()),
+              any());
+    }
+
+    @Test
+    @DisplayName(
+        "B57 : changer le moyen d'un gagnant -> frais recalculés sur le reçu ; moyen non proposé"
+            + " -> MOYEN_REMISE_NON_ACCEPTE ; membre non gagnant -> 404 ; tiers -> 403")
+    void changerMoyen() throws Exception {
+      CycleTontine remis = cycleConnu(2, CycleStatut.TERMINE);
+      TontineMembre awa = Fixtures.membre(tontine, Fixtures.user("Awa"), 1);
+      CycleGagnant g =
+          CycleGagnant.builder()
+              .id(UUID.randomUUID())
+              .cycle(remis)
+              .membre(awa)
+              .montantRecu(new BigDecimal("50000"))
+              .moyenRemise(MoyenPaiement.CASH)
+              .fraisRemise(BigDecimal.ZERO)
+              .montantVerse(new BigDecimal("50000"))
+              .build();
+      when(gagnantRepository.findByCycle_IdAndDeletedAtIsNull(remis.getId()))
+          .thenReturn(List.of(g));
+      when(fraisPaiementService.fraisRemise(MoyenPaiement.WAVE, new BigDecimal("50000")))
+          .thenReturn(new BigDecimal("500"));
+
+      service.changerMoyenRemise(
+          kc, tontine.getId(), remis.getId(), awa.getId(), MoyenPaiement.WAVE);
+
+      assertThat(g.getMoyenRemise()).isEqualTo(MoyenPaiement.WAVE);
+      assertThat(g.getFraisRemise()).isEqualByComparingTo("500");
+      assertThat(g.getMontantVerse()).isEqualByComparingTo("49500");
+      verify(auditService)
+          .log(gestionnaire, "cycle_gagnants", g.getId(), "moyen_remise", "CASH", "WAVE");
+
+      assertThatThrownBy(
+              () ->
+                  service.changerMoyenRemise(
+                      kc, tontine.getId(), remis.getId(), UUID.randomUUID(), MoyenPaiement.CASH))
+          .isInstanceOf(NotFoundException.class);
+      assertThatThrownBy(
+              () ->
+                  service.changerMoyenRemise(
+                      etranger.getKeycloakId(),
+                      tontine.getId(),
+                      remis.getId(),
+                      awa.getId(),
+                      MoyenPaiement.CASH))
+          .isInstanceOf(ForbiddenException.class);
+      tontine.setMoyensRemise(List.of(MoyenPaiement.CASH));
+      assertThatThrownBy(
+              () ->
+                  service.changerMoyenRemise(
+                      kc, tontine.getId(), remis.getId(), awa.getId(), MoyenPaiement.WAVE))
+          .isInstanceOfSatisfying(
+              BadRequestException.class,
+              e -> assertThat(e.getCode()).isEqualTo(ErrorCode.MOYEN_REMISE_NON_ACCEPTE));
     }
 
     @Test

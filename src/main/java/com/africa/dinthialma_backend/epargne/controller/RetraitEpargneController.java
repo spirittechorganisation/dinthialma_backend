@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.epargne.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -51,9 +52,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class RetraitEpargneController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-
   private final RetraitEpargneService retraitService;
   private final RequestHeaderParser headerParser;
 
@@ -96,7 +94,12 @@ public class RetraitEpargneController {
     RetraitEpargneResponse r =
         retraitService.enregistrer(headerParser.extractKeycloakId(httpRequest), tontineId, request);
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(new CustomResponse(SUCCESS, 201, ResponseMessageConstants.RETRAIT_CREATED, r));
+        .body(
+            new CustomResponse(
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.RETRAIT_CREATED,
+                r));
   }
 
   @PostMapping("/retraits")
@@ -130,7 +133,12 @@ public class RetraitEpargneController {
     RetraitEpargneResponse r =
         retraitService.demander(headerParser.extractKeycloakId(httpRequest), tontineId, request);
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(new CustomResponse(SUCCESS, 201, ResponseMessageConstants.RETRAIT_DEMANDE, r));
+        .body(
+            new CustomResponse(
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.RETRAIT_DEMANDE,
+                r));
   }
 
   @PutMapping("/retraits/{retraitId}/accepter")
@@ -146,7 +154,11 @@ public class RetraitEpargneController {
     RetraitEpargneResponse r =
         retraitService.accepter(headerParser.extractKeycloakId(httpRequest), tontineId, retraitId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.RETRAIT_ACCEPTE, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.RETRAIT_ACCEPTE,
+            r));
   }
 
   @PutMapping("/retraits/{retraitId}/remettre")
@@ -168,7 +180,11 @@ public class RetraitEpargneController {
         retraitService.remettreDemande(
             headerParser.extractKeycloakId(httpRequest), tontineId, retraitId, request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.RETRAIT_REMIS, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.RETRAIT_REMIS,
+            r));
   }
 
   @PutMapping("/retraits/{retraitId}/refuser")
@@ -187,7 +203,11 @@ public class RetraitEpargneController {
         retraitService.refuser(
             headerParser.extractKeycloakId(httpRequest), tontineId, retraitId, request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.RETRAIT_REFUSE, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.RETRAIT_REFUSE,
+            r));
   }
 
   @GetMapping("/retraits")
@@ -211,7 +231,11 @@ public class RetraitEpargneController {
         retraitService.lister(
             headerParser.extractKeycloakId(httpRequest), tontineId, membreId, statut, pageable);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.RETRAIT_LIST_SUCCESS, page));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.RETRAIT_LIST_SUCCESS,
+            page));
   }
 
   @GetMapping("/retraits/export")
@@ -258,7 +282,11 @@ public class RetraitEpargneController {
         retraitService.annuler(
             headerParser.extractKeycloakId(httpRequest), tontineId, retraitId, request);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.RETRAIT_CANCELLED, r));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.RETRAIT_CANCELLED,
+            r));
   }
 
   @GetMapping("/membres/{membreId}/solde")
@@ -281,6 +309,10 @@ public class RetraitEpargneController {
     SoldeEpargneResponse s =
         retraitService.solde(headerParser.extractKeycloakId(httpRequest), tontineId, membreId);
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.SOLDE_SUCCESS, s));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.SOLDE_SUCCESS,
+            s));
   }
 }

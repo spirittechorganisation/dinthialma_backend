@@ -1,8 +1,11 @@
 package com.africa.dinthialma_backend.epargne.dto;
 
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.Getter;
@@ -31,4 +34,16 @@ public class SoldeEpargneResponse {
       description = "Date du retrait total : membre soldé (plus de cotisation) ; null sinon",
       nullable = true)
   private LocalDateTime soldeLe;
+
+  @Schema(
+      description =
+          "Moyen de remise appliqué par défaut à un retrait (B57) : préféré du membre, sinon"
+              + " espèces, sinon le premier proposé")
+  private MoyenPaiement moyenRemise;
+
+  @Schema(
+      description =
+          "Somme versée pour un retrait de tout le solde, par moyen proposé (brut, frais, versé,"
+              + " retrait indicatif OM) ; vide si le solde est nul")
+  private List<RemiseParMoyen> moyensRemise;
 }

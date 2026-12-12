@@ -1,6 +1,7 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
 import com.africa.dinthialma_backend.tontine.codeList.ModeCycle;
 import com.africa.dinthialma_backend.tontine.codeList.ModeRemise;
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.Getter;
@@ -103,6 +105,36 @@ public class TontineResponse {
       description = "Reprise figée : soldes de départ plus modifiables (B41)",
       example = "false")
   private boolean repriseFigee;
+
+  @Schema(description = "Moyens de cotisation acceptés par le gestionnaire (B57)")
+  private List<MoyenPaiement> moyensPaiement;
+
+  @Schema(description = "Moyens de réception du jackpot proposés aux membres (B57)")
+  private List<MoyenPaiement> moyensRemise;
+
+  @Schema(
+      description =
+          "Numéro Wave de réception du gestionnaire (B57), si Wave est accepté ; visible des seuls"
+              + " membres et du gestionnaire",
+      nullable = true)
+  private String numeroWave;
+
+  @Schema(
+      description =
+          "Numéro Orange Money de réception du gestionnaire (B57), si Orange Money est accepté ;"
+              + " visible des seuls membres et du gestionnaire",
+      nullable = true)
+  private String numeroOrangeMoney;
+
+  @Schema(
+      description =
+          "Somme à envoyer pour une cotisation, par moyen accepté (B57) : la cotisation, plus les"
+              + " frais de retrait du gestionnaire en Orange Money (0,8 %, arrondi au franc"
+              + " supérieur). Le montant enregistré reste la cotisation. Absent si le montant est"
+              + " libre.",
+      example = "{\"CASH\": 5000, \"WAVE\": 5000, \"ORANGE_MONEY\": 5040}",
+      nullable = true)
+  private Map<MoyenPaiement, BigDecimal> montantAEnvoyer;
 
   @Schema(description = "Code de l'ordre des bénéficiaires (ROTATIVE uniquement)", example = "FIXE")
   private String ordreBeneficiaire;

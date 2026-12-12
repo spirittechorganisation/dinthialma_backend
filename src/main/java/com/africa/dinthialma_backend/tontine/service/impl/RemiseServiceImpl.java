@@ -16,6 +16,7 @@ import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.tontine.calendrier.EcheancesTour;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.ModeRemise;
@@ -57,6 +58,7 @@ public class RemiseServiceImpl implements RemiseService {
   private final TontineCommissionRepository commissionRepository;
   private final TontineMembreRepository membreRepository;
   private final NotificationService notificationService;
+  private final FraisPaiementService fraisPaiementService;
 
   // ─── Aperçu avant remise ─────────────────────────────────────────────────
 
@@ -122,6 +124,14 @@ public class RemiseServiceImpl implements RemiseService {
         .modeRemiseParDefaut(tontine.getModeRemiseEffectif())
         .retardataires(retardataires(cycle, actifs, echeances, parMembre))
         .options(options)
+        .moyensRemise(
+            fraisPaiementService.remises(
+                options.stream()
+                    .filter(o -> o.getModeRemise() == tontine.getModeRemiseEffectif())
+                    .findFirst()
+                    .map(RemiseApercuResponse.Option::getMontantBeneficiaire)
+                    .orElse(null),
+                tontine.getMoyensRemiseEffectifs()))
         .build();
   }
 
@@ -210,7 +220,16 @@ public class RemiseServiceImpl implements RemiseService {
     List<String> noms = new ArrayList<>();
     for (int i = 0; i < gagnants.size(); i++) {
       CycleGagnant gagnant = gagnants.get(i);
-      gagnant.setMontantRecu(zeroSiNul(gagnant.getMontantRecu()).add(parts.get(i)));
+      BigDecimal recuAvant = zeroSiNul(gagnant.getMontantRecu());
+      gagnant.setMontantRecu(recuAvant.add(parts.get(i)));
+      // B57 : le complément part par le même moyen, ses frais sont retirés du complément
+      BigDecimal fraisComplement =
+          fraisPaiementService.fraisRemise(gagnant.getMoyenRemise(), parts.get(i));
+      gagnant.setFraisRemise(zeroSiNul(gagnant.getFraisRemise()).add(fraisComplement));
+      gagnant.setMontantVerse(
+          (gagnant.getMontantVerse() != null ? gagnant.getMontantVerse() : recuAvant)
+              .add(parts.get(i))
+              .subtract(fraisComplement));
       gagnantRepository.save(gagnant);
       User beneficiaire = gagnant.getMembre().getUser();
       noms.add(beneficiaire.getFirstName() + " " + beneficiaire.getLastName());

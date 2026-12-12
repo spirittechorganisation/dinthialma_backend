@@ -28,6 +28,14 @@ public final class Montants {
   }
 
   /**
+   * {@code pourcentage} % de {@code base}, arrondi au franc supérieur (frais d'opérateur, B57) :
+   * 0,8 % de 5 000 → 40 ; 0,8 % de 1 999 → 16.
+   */
+  public static BigDecimal pourcentageArrondiSuperieur(BigDecimal base, BigDecimal pourcentage) {
+    return base.multiply(pourcentage).divide(CENT, 0, RoundingMode.CEILING);
+  }
+
+  /**
    * Partage égal de {@code total} en {@code n} parts en francs entiers ; le reste va, un franc
    * chacun, aux premières parts (ordre de désignation) : 1 000 / 3 → 334, 333, 333. Si le total a
    * des décimales, elles vont à la première part. Somme des parts = total.

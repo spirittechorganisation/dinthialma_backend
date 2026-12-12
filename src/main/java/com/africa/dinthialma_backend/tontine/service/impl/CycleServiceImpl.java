@@ -33,6 +33,9 @@ import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.SchedulerService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.paiement.calcul.Versement;
+import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
+import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
 import com.africa.dinthialma_backend.tontine.calendrier.CalendrierTours;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
@@ -112,6 +115,7 @@ public class CycleServiceImpl implements CycleService {
   private final RetraitEpargneRepository retraitRepository;
   private final RepriseService repriseService;
   private final RetraitEpargneService retraitService;
+  private final FraisPaiementService fraisPaiementService;
 
   // ─── Lecture ─────────────────────────────────────────────────────────────
 
@@ -750,7 +754,7 @@ public class CycleServiceImpl implements CycleService {
       for (CycleGagnant g : savedGagnants) {
         String winnerName =
             g.getMembre().getUser().getFirstName() + " " + g.getMembre().getUser().getLastName();
-        String montantStr = g.getMontantRecu().toPlainString() + " FCFA";
+        String montantStr = versement(g);
         notificationService.notify(
             g.getMembre().getUser().getId(),
             NotificationType.JACKPOT_DISTRIBUE,
@@ -860,7 +864,7 @@ public class CycleServiceImpl implements CycleService {
       // Clôture finale : calcul de la distribution totale par membre
       List<TontineCommission> commissions =
           commissionRepository.findByTontine_IdAndDeletedAtIsNull(tontineId);
-      distribution = computeFinalDistribution(tontineId, commissions);
+      distribution = computeFinalDistribution(tontine, commissions);
 
       if (!distribution.isEmpty()) {
         BigDecimal totalCagnotte =
@@ -899,8 +903,9 @@ public class CycleServiceImpl implements CycleService {
             NotificationType.DISTRIBUTION_FINALE,
             "Distribution finale 🎉",
             "Vous avez reçu "
-                + dist.getMontantNet().toPlainString()
-                + " FCFA · "
+                + Versement.texte(
+                    dist.getMontantVerse(), dist.getMoyenRemise(), dist.getFraisRemise())
+                + " · "
                 + tontine.getNom(),
             tontineId,
             NotificationLiens.cycle(cycle.getId(), dist.getMembreId()));
@@ -951,7 +956,8 @@ public class CycleServiceImpl implements CycleService {
    * mise. FRAIS_ADHESION est exclue du calcul de jackpot.
    */
   private List<MembreDistributionInfo> computeFinalDistribution(
-      UUID tontineId, List<TontineCommission> commissions) {
+      Tontine tontine, List<TontineCommission> commissions) {
+    UUID tontineId = tontine.getId();
 
     // B43 : chaque cotisation VALIDE revient à son membre, quel que soit son statut (SORTI,
     // SUSPENDU) ou sa suppression logique : le membre est lu sur la cotisation elle-même.
@@ -983,6 +989,10 @@ public class CycleServiceImpl implements CycleService {
     for (int i = 0; i < membreIds.size(); i++) {
       TontineMembre m = membreMap.get(membreIds.get(i));
       SoldeEpargne.Part part = parts.get(i);
+      // B57 : la part part par le moyen préféré du membre, frais de l'opérateur retirés
+      MoyenPaiement moyen =
+          part.net().signum() > 0 ? tontine.moyenRemisePour(m.getMoyenRemisePrefere()) : null;
+      BigDecimal frais = fraisPaiementService.fraisRemise(moyen, part.net());
       result.add(
           MembreDistributionInfo.builder()
               .membreId(m.getId())
@@ -994,6 +1004,9 @@ public class CycleServiceImpl implements CycleService {
               .montantCommission(part.commission())
               .montantRetire(part.retire())
               .montantNet(part.net())
+              .moyenRemise(moyen)
+              .fraisRemise(frais)
+              .montantVerse(part.net().subtract(frais))
               .build());
     }
     return result;
@@ -1043,6 +1056,9 @@ public class CycleServiceImpl implements CycleService {
                         .montantCommission(d.getMontantCommission())
                         .montantRetire(d.getMontantRetire())
                         .montantNet(d.getMontantNet())
+                        .moyenRemise(d.getMoyenRemise())
+                        .fraisRemise(d.getFraisRemise())
+                        .montantVerse(d.getMontantVerse())
                         .build())
             .toList());
   }
@@ -1056,7 +1072,7 @@ public class CycleServiceImpl implements CycleService {
         whatsappService.sendDistributionFinale(
             dist.getPhone(),
             tontine.getNom(),
-            dist.getMontantNet().toPlainString(),
+            dist.getMontantVerse().toPlainString(),
             dist.getMontantCotise().toPlainString());
       } catch (Exception e) {
         log.warn(
@@ -1159,6 +1175,46 @@ public class CycleServiceImpl implements CycleService {
         .build();
   }
 
+  /** « 49500 FCFA par Wave (500 F de frais) » : somme versée et moyen retenu (B57). */
+  private static String versement(CycleGagnant g) {
+    BigDecimal verse = g.getMontantVerse() != null ? g.getMontantVerse() : g.getMontantRecu();
+    return Versement.texte(verse, g.getMoyenRemise(), g.getFraisRemise());
+  }
+
+  @Override
+  public CycleResponse changerMoyenRemise(
+      String keycloakId, UUID tontineId, UUID cycleId, UUID membreId, MoyenPaiement moyen)
+      throws CustomException {
+    User caller = findUserByKeycloakId(keycloakId);
+    Tontine tontine = findTontineById(tontineId);
+    assertIsCreatorOrSuperAdmin(caller, tontine);
+    CycleTontine cycle = findCycleById(tontineId, cycleId);
+    if (!tontine.getMoyensRemiseEffectifs().contains(moyen)) {
+      throw new BadRequestException(
+          "Ce moyen de réception n'est pas proposé pour cette tontine",
+          ErrorCode.MOYEN_REMISE_NON_ACCEPTE);
+    }
+    CycleGagnant gagnant =
+        cycleGagnantRepository.findByCycle_IdAndDeletedAtIsNull(cycleId).stream()
+            .filter(g -> g.getMembre().getId().equals(membreId))
+            .findFirst()
+            .orElseThrow(() -> new NotFoundException(ResponseMessageConstants.MEMBER_NOT_FOUND));
+    BigDecimal recu = gagnant.getMontantRecu() != null ? gagnant.getMontantRecu() : BigDecimal.ZERO;
+    BigDecimal frais = fraisPaiementService.fraisRemise(moyen, recu);
+    auditService.log(
+        caller,
+        "cycle_gagnants",
+        gagnant.getId(),
+        "moyen_remise",
+        gagnant.getMoyenRemise() != null ? gagnant.getMoyenRemise().name() : null,
+        moyen.name());
+    gagnant.setMoyenRemise(moyen);
+    gagnant.setFraisRemise(frais);
+    gagnant.setMontantVerse(recu.subtract(frais));
+    cycleGagnantRepository.save(gagnant);
+    return reponse(cycle);
+  }
+
   /** ATTENDRE avec un jackpot incomplet → 409 ; option inapplicable → 400. */
   private static CustomException remiseRefusee(
       ModeRemise mode, BigDecimal prevu, BigDecimal collecte) {
@@ -1208,12 +1264,18 @@ public class CycleServiceImpl implements CycleService {
     List<CycleGagnant> enregistres = new ArrayList<>();
     for (int i = 0; i < gagnants.size(); i++) {
       TontineMembre membre = gagnants.get(i);
+      // B57 : moyen préféré du membre (sinon espèces, sinon le premier proposé), frais retirés
+      MoyenPaiement moyen = cycle.getTontine().moyenRemisePour(membre.getMoyenRemisePrefere());
+      BigDecimal frais = fraisPaiementService.fraisRemise(moyen, parts.get(i));
       enregistres.add(
           cycleGagnantRepository.save(
               CycleGagnant.builder()
                   .cycle(cycle)
                   .membre(membre)
                   .montantRecu(parts.get(i))
+                  .moyenRemise(moyen)
+                  .fraisRemise(frais)
+                  .montantVerse(parts.get(i).subtract(frais))
                   .build()));
       membre.setARecuJackpot(true);
       membre.setDateJackpot(LocalDateTime.now());

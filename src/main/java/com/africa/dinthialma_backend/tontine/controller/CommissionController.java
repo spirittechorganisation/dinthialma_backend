@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.controller;
 
+import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
@@ -52,10 +53,6 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class CommissionController {
 
-  private static final String SUCCESS = "success";
-  private static final int OK = 200;
-  private static final int CREATED = 201;
-
   private final CommissionService commissionService;
   private final RequestHeaderParser headerParser;
 
@@ -102,7 +99,10 @@ public class CommissionController {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             new CustomResponse(
-                SUCCESS, CREATED, ResponseMessageConstants.COMMISSION_CREATE_SUCCESS, response));
+                Constants.Message.SUCCESS_BODY,
+                Constants.Status.CREATED,
+                ResponseMessageConstants.COMMISSION_CREATE_SUCCESS,
+                response));
   }
 
   // ─── Liste ───────────────────────────────────────────────────────────────
@@ -140,7 +140,10 @@ public class CommissionController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.COMMISSION_LIST_SUCCESS, commissions));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.COMMISSION_LIST_SUCCESS,
+            commissions));
   }
 
   // ─── Mise à jour ─────────────────────────────────────────────────────────
@@ -183,7 +186,10 @@ public class CommissionController {
 
     return ResponseEntity.ok(
         new CustomResponse(
-            SUCCESS, OK, ResponseMessageConstants.COMMISSION_UPDATE_SUCCESS, response));
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.COMMISSION_UPDATE_SUCCESS,
+            response));
   }
 
   // ─── Suppression ─────────────────────────────────────────────────────────
@@ -219,6 +225,10 @@ public class CommissionController {
     commissionService.deleteCommission(keycloakId, tontineId, commissionId);
 
     return ResponseEntity.ok(
-        new CustomResponse(SUCCESS, OK, ResponseMessageConstants.COMMISSION_DELETE_SUCCESS, null));
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.COMMISSION_DELETE_SUCCESS,
+            null));
   }
 }
