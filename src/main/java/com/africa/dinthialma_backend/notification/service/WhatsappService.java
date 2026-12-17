@@ -36,6 +36,13 @@ public class WhatsappService {
   @Value("${openwa.categories:OTP,INVITATION,JACKPOT}")
   private Set<CategorieWhatsapp> categories = EnumSet.allOf(CategorieWhatsapp.class);
 
+  /**
+   * Affiche chaque code OTP en clair dans les logs, quel que soit le mode d'envoi ({@code
+   * dinthialma.otp.afficher-dans-logs}). Profil {@code local} uniquement : jamais en production.
+   */
+  @Value("${dinthialma.otp.afficher-dans-logs:false}")
+  private boolean afficherOtp;
+
   /** Vrai si les messages de cette famille partent réellement. */
   public boolean estActive(CategorieWhatsapp categorie) {
     return categories.contains(categorie);
@@ -96,6 +103,9 @@ public class WhatsappService {
 
   /** Envoie un OTP par WhatsApp. */
   public void sendOtp(String phone, String otp) {
+    if (afficherOtp) {
+      log.warn(">>> OTP [dev] {} : code {}", phone, otp);
+    }
     String message =
         "🔐 *Dinthialma* – Votre code de vérification : *"
             + otp
