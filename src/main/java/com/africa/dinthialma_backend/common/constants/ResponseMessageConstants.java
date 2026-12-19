@@ -113,6 +113,7 @@ public final class ResponseMessageConstants {
   public static final String CONTRIBUTION_REFUSED = "Cotisation refusée";
   public static final String CONTRIBUTION_ADMIN_RECORD_SUCCESS =
       "Cotisation enregistrée et validée avec succès";
+  public static final String CONTRIBUTION_SAISIE_GROUPEE = "Saisie groupée traitée";
   public static final String CONTRIBUTION_UPDATE_SUCCESS = "Cotisation mise à jour avec succès";
   public static final String CONTRIBUTION_RECAP_SUCCESS =
       "Récapitulatif des cotisations récupéré avec succès";
