@@ -142,13 +142,15 @@
 | `/retraits/{retraitId}` | DELETE | ❌ | ✅¹ (sa demande) | ✅² | ✅ | 🔒 → `ANNULE` ; demande en cours : le membre ou le gestionnaire, `{motif}` facultatif ; retrait remis : gestionnaire, `{motif}` obligatoire (`VALIDATION_ERROR`), total annulé = membre plus soldé ; `RETRAIT_NON_ANNULABLE` (déjà annulé, distribution faite, partiel d'un membre soldé) |
 | `/membres/{membreId}/solde` | GET | ❌ | ✅¹ (le sien) | ✅² | ✅ | 🔒 `totalCotiseValide`, `totalRetire`, `solde`, `soldeLe` ; B57 : `moyenRemise` (par défaut), `moyensRemise[]` (brut, frais, versé pour tout le solde) |
 
-### 📒 Reprise d'une tontine commencée (`/v1/tontines/{tontineId}/reprise`, B41 lot 1)
+### 📒 Reprise d'une tontine commencée (`/v1/tontines/{tontineId}/reprise`, B41 lots 1 et 3)
 
 | Endpoint | Méthode | USER | MEMBER | ADMIN | SUPER_ADMIN | Notes |
 |----------|---------|------|--------|-------|-------------|-------|
-| `/` | GET | ❌ | ✅¹ (le sien + total) | ✅² | ✅ | 🔒 `statut` AUCUNE \| OUVERTE \| FIGEE, `dateDebutReelle`, `figeeLe`, `cycleId` (tour n° 0), `total`, `soldes[]` |
-| `/` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 `{dateDebutReelle, soldes:[{membreId, montant, note}]}` remplace l'ensemble (créé / modifié / retiré, audité, aucune notification) ; événementielle non terminée (`REPRISE_NON_AUTORISEE`), pas figée (`REPRISE_FIGEE`), cahier avant `dateDebut` sans limite (`REPRISE_DATE_INVALIDE`), francs entiers |
-| `/figer` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 plus modifiable, `SOLDE_DEPART` à chaque membre (in-app + WhatsApp `JACKPOT`) ; sans effet si déjà figée ; gel automatique au premier retrait et à la distribution finale |
+| `/` | GET | ❌ | ✅¹ (le sien + total) | ✅² | ✅ | 🔒 `statut` AUCUNE \| OUVERTE \| FIGEE, `dateDebutReelle`, `figeeLe`, `cycleId` (tour n° 0), `total`, `soldes[]` ; lot 3 : `mode` SOLDES \| IMPORT, `nombreLignes`, par membre `nombreLignes`, `premiereDate`, `derniereDate` (un import : un solde par membre, total de ses versements) |
+| `/` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 `{dateDebutReelle, soldes:[{membreId, montant, note}]}` remplace l'ensemble (créé / modifié / retiré, audité, aucune notification) ; événementielle non terminée (`REPRISE_NON_AUTORISEE`), pas figée (`REPRISE_FIGEE`), cahier avant `dateDebut` sans limite (`REPRISE_DATE_INVALIDE`), francs entiers ; cahier importé → 409 `REPRISE_DEJA_SAISIE` |
+| `/import` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 lot 3, multipart `fichier` (CSV `telephone;date;montant;note`, 1 Mo / 10 000 lignes, sinon 413 `FICHIER_TROP_VOLUMINEUX`) ; tout ou rien : une ligne rejetée → 400 `REPRISE_IMPORT_REJETE`, rapport par ligne (`motif` `MotifRejetCahier`) dans `data` ; `?simulation=true` : rapport sans écriture ; soldes ou import déjà présents → 409 `REPRISE_DEJA_SAISIE` (`data.mode`) ; fichier inexploitable → `REPRISE_FICHIER_INVALIDE` ; aucune notification |
+| `/import` | DELETE | ❌ | ❌ | ✅² | ✅ | 🔒 retire tous les versements importés (audité) tant que non figée ; sans effet sans import |
+| `/figer` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 plus modifiable, `SOLDE_DEPART` à chaque membre (un message par membre, son total) (in-app + WhatsApp `JACKPOT`) ; sans effet si déjà figée ; gel automatique au premier retrait et à la distribution finale |
 
 ### 🙏 Priorités de jackpot (`/v1/tontines/{tontineId}/priorites`)
 
@@ -1058,7 +1060,8 @@ WhatsApp passe par une méthode de `WhatsappService` rattachée à une famille (
   B58 (retours front FR39) : moyens dans /me/summary, simulation publique des frais, moyen et
       versé dans /me/jackpots, schémas OpenAPI dédoublonnés (GagnantCycleInfo, Demande/Refus…),
       data.moyensAcceptes sur tous les MOYEN_REMISE_NON_ACCEPTE                          ✅
-  B42 lot 3 (règles délai/frais, export, activité), B41 lot 3 (import détaillé)        🔲
+  B41 lot 3 : import du cahier détaillé (CSV, tout ou rien, simulation, annulation), sans migration ✅
+  B42 lot 3 (règles délai/frais, export, activité)                                    🔲
 ```
 
 ---
@@ -1315,7 +1318,21 @@ chaque membre (`RepriseService`, `PUT /v1/tontines/{id}/reprise`).
   début du cahier et non du jour de saisie ; export CSV des cotisations : colonne `Origine` en fin de ligne ;
   `/me/summary` : `soldeReprise` (déjà inclus dans `totalCotiseValide`, absent sans reprise) et
   `dateDebutReelle`.
-- **Reste (lot 3)** : import détaillé membre × jour.
+- **Lot 3 (import du cahier détaillé)**, décisions du 2026-12-19 : `POST /reprise/import` (CSV, lecture pure dans
+  `contribution/reprise/CahierCsv`, contrôle dans `ControleCahier`) ; une ligne = un versement (téléphone, date,
+  montant, note) → cotisation VALIDE REPRISE sur le tour n° 0, `datePaiement` = le jour du versement.
+  - **Tout ou rien** : une ligne rejetée et rien n'est écrit (rapport ligne par ligne) ; `?simulation=true` pour
+    vérifier avant. Rejets : téléphone hors tontine (`MEMBRE_INCONNU`, pas de création de membre), 9 chiffres
+    correspondant à deux membres (`MEMBRE_AMBIGU`), date ≥ `dateDebut` ou future, montant non entier, note > 500,
+    **même membre et même jour deux fois** (`DOUBLON`).
+  - **Pas de double comptage** : soldes (lot 1) et import s'excluent (`REPRISE_DEJA_SAISIE`, `data.mode`) ; on
+    corrige en annulant l'import (`DELETE /reprise/import`) puis en réimportant ; figée : plus rien.
+  - Début du cahier (`dateDebutReelle`) = plus ancien versement ; tour n° 0 : total importé ; un seul audit
+    résumé (`reprise_import`).
+  - Lecture : un solde par membre (somme, `nombreLignes`, première / dernière date) ; `mode` IMPORT dès qu'une
+    ligne porte une date (un solde du lot 1 n'en a pas). Gel : un `SOLDE_DEPART` par membre avec son total.
+  - `/me/activite` : chaque versement importé daté de son jour (`COALESCE(date_paiement, début du tour n° 0)`).
+  - Exemple : `Docs/exemples/reprise-cahier-exemple.csv` (numéros fictifs).
 
 ---
 

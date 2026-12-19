@@ -187,6 +187,8 @@ public final class ResponseMessageConstants {
   public static final String MOYEN_REMISE_UPDATED = "Moyen de réception enregistré";
   public static final String REPRISE_UPDATED = "Soldes de départ enregistrés";
   public static final String REPRISE_FIGEE = "Reprise figée";
+  public static final String REPRISE_IMPORT = "Import du cahier traité";
+  public static final String REPRISE_IMPORT_ANNULE = "Import du cahier annulé";
   public static final String SOLDE_SUCCESS = "Solde récupéré avec succès";
   public static final String ORDRE_BENEFICIAIRE_UPDATED = "Ordre des bénéficiaires mis à jour";
   public static final String ME_GESTION_COTISATIONS_SUCCESS =

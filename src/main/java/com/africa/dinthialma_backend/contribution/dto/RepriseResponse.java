@@ -1,6 +1,7 @@
 package com.africa.dinthialma_backend.contribution.dto;
 
 import com.africa.dinthialma_backend.auth.codeList.AccountStatus;
+import com.africa.dinthialma_backend.contribution.codeList.ModeReprise;
 import com.africa.dinthialma_backend.contribution.codeList.StatutReprise;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,6 +27,12 @@ public class RepriseResponse {
   @Schema(description = "Date de début du cahier ; null sans reprise", example = "2026-11-01")
   private LocalDate dateDebutReelle;
 
+  @Schema(
+      description =
+          "SOLDES (un solde par membre) ou IMPORT (versements importés ligne par ligne, lot 3) ;"
+              + " null sans ligne de reprise. Jamais les deux (double comptage).")
+  private ModeReprise mode;
+
   @Schema(description = "Date du gel ; null tant que la reprise est ouverte")
   private LocalDateTime figeeLe;
 
@@ -38,15 +45,26 @@ public class RepriseResponse {
   @Schema(description = "Nombre de membres ayant un solde de départ", example = "20")
   private int nombreMembres;
 
-  @Schema(description = "Soldes de départ visibles par l'appelant")
+  @Schema(
+      description = "Lignes de reprise : une par membre en SOLDES, une par versement en IMPORT",
+      example = "312")
+  private int nombreLignes;
+
+  @Schema(
+      description =
+          "Soldes de départ visibles par l'appelant, un par membre (en IMPORT : total de ses"
+              + " versements importés)")
   private List<SoldeDepart> soldes;
 
   @Schema(description = "Solde de départ d'un membre")
   @Getter
-  @Builder
+  @Builder(toBuilder = true)
   public static class SoldeDepart {
 
-    @Schema(description = "UUID de la cotisation de reprise")
+    @Schema(
+        description =
+            "UUID de la cotisation de reprise ; null en IMPORT quand le membre a plusieurs"
+                + " versements")
     private UUID cotisationId;
 
     @Schema(description = "UUID du membership")
@@ -68,7 +86,16 @@ public class RepriseResponse {
     @Schema(description = "Solde de départ, en FCFA", example = "42000")
     private BigDecimal montant;
 
-    @Schema(description = "Note libre")
+    @Schema(description = "Note libre ; null en IMPORT quand le membre a plusieurs versements")
     private String note;
+
+    @Schema(description = "Nombre de versements importés (1 en SOLDES)", example = "26")
+    private int nombreLignes;
+
+    @Schema(description = "Premier versement importé ; null en SOLDES", example = "2026-09-01")
+    private LocalDate premiereDate;
+
+    @Schema(description = "Dernier versement importé ; null en SOLDES", example = "2026-12-18")
+    private LocalDate derniereDate;
   }
 }

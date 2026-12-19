@@ -17,7 +17,8 @@ import org.springframework.data.repository.query.Param;
  *
  * <p>Chaque cotisation apparaît une fois, dans son état courant (déclarée, validée, encaissée par
  * le gestionnaire, en retard, refusée) ; chaque jackpot versé apparaît comme JACKPOT_RECU. Un solde
- * de départ repris du cahier (B41) apparaît comme REPRISE, daté du début du cahier.
+ * de départ repris du cahier (B41) apparaît comme REPRISE, daté du début du cahier ; un versement
+ * importé ligne par ligne (B41, lot 3), daté de son jour.
  *
  * <p>Périmètre : {@code gere=false} → mes propres cotisations et jackpots ; {@code gere=true} →
  * ceux des tontines que j'ai créées.
@@ -36,7 +37,8 @@ public interface ActiviteRepository extends Repository<Cotisation, UUID> {
           + "     WHEN c.statut = 'EN_RETARD' THEN 'COTISATION_EN_RETARD'"
           + "     ELSE 'COTISATION_REFUSEE'"
           + "   END AS type,"
-          + "   CASE WHEN c.origine = 'REPRISE' THEN CAST(cy.date_debut AS timestamp)"
+          + "   CASE WHEN c.origine = 'REPRISE'"
+          + "     THEN CAST(COALESCE(c.date_paiement, CAST(cy.date_debut AS timestamp)) AS timestamp)"
           + "     ELSE CAST(COALESCE(c.date_refus, c.date_validation, c.created_at) AS timestamp)"
           + "   END AS date_evenement,"
           + "   c.montant AS montant, 'EPARGNE' AS sens, c.statut AS statut,"

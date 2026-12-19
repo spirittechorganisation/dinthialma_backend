@@ -23,7 +23,12 @@ import org.junit.jupiter.api.Test;
 class RepriseIT extends AbstractIntegrationTest {
 
   private record Epargne(
-      Utilisateur gestionnaire, Utilisateur awa, String tontineId, String awaId, String bintaId) {
+      Utilisateur gestionnaire,
+      Utilisateur awa,
+      String tontineId,
+      String awaId,
+      String bintaId,
+      Utilisateur binta) {
 
     String base() {
       return "/v1/tontines/" + tontineId;
@@ -45,7 +50,7 @@ class RepriseIT extends AbstractIntegrationTest {
     if (activer) {
       donnees.activer(g, tontineId);
     }
-    return new Epargne(gestionnaire, awa, tontineId, awaId, bintaId);
+    return new Epargne(gestionnaire, awa, tontineId, awaId, bintaId, binta);
   }
 
   private static Map<String, Object> reprise(LocalDate cahier, Object... membreMontant) {
@@ -226,5 +231,146 @@ class RepriseIT extends AbstractIntegrationTest {
         api.put("/v1/tontines/" + rotative + "/reprise", g, reprise(LocalDate.now().minusDays(5)));
     assertThat(refus.statut()).isEqualTo(400);
     assertThat(refus.code()).isEqualTo("REPRISE_NON_AUTORISEE");
+  }
+
+  @Test
+  @DisplayName(
+      "B41 lot 3 : import du cahier détaillé — simulation, tout ou rien, import, double comptage"
+          + " refusé, activité datée, annulation puis réimport, gel avec un message par membre")
+  void importDuCahier() {
+    Epargne e = epargne("Cahier importé", true);
+    String g = e.gestionnaire().jeton();
+    LocalDate j10 = LocalDate.now().minusDays(10);
+    LocalDate j9 = LocalDate.now().minusDays(9);
+    java.time.format.DateTimeFormatter fr =
+        java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    String valide =
+        "telephone;date;montant;note\n"
+            + e.awa().phone()
+            + ";"
+            + fr.format(j10)
+            + ";1000;page 1\n"
+            + e.awa().phone()
+            + ";"
+            + fr.format(j9)
+            + ";1 000;\n"
+            + e.binta().phone()
+            + ";"
+            + j9
+            + ";2500;page 2\n";
+    String avecRejet = valide + "+221 70 000 00 00;" + fr.format(j9) + ";500;\n";
+
+    // Simulation : rapport, rien d'écrit
+    JsonNode simulation =
+        TestDataFactory.attendre(
+                api.postFichier(
+                    e.base() + "/reprise/import?simulation=true",
+                    g,
+                    "fichier",
+                    "cahier.csv",
+                    avecRejet.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                200)
+            .data();
+    assertThat(simulation.path("simulation").asBoolean()).isTrue();
+    assertThat(simulation.path("lignesRejetees").asInt()).isEqualTo(1);
+    assertThat(simulation.path("lignes").get(3).path("motif").asText()).isEqualTo("MEMBRE_INCONNU");
+    assertThat(api.get(e.base() + "/reprise", g).data().path("nombreLignes").asInt()).isZero();
+
+    // Tout ou rien : 400 avec le rapport, rien d'écrit
+    Reponse rejet =
+        api.postFichier(
+            e.base() + "/reprise/import",
+            g,
+            "fichier",
+            "cahier.csv",
+            avecRejet.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(rejet.statut()).isEqualTo(400);
+    assertThat(rejet.code()).isEqualTo("REPRISE_IMPORT_REJETE");
+    assertThat(rejet.data().path("lignes").get(3).path("numero").asInt()).isEqualTo(5);
+    assertThat(api.get(e.base() + "/reprise", g).data().path("nombreLignes").asInt()).isZero();
+
+    // Import réel
+    JsonNode rapport =
+        TestDataFactory.attendre(
+                api.postFichier(
+                    e.base() + "/reprise/import",
+                    g,
+                    "fichier",
+                    "cahier.csv",
+                    valide.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                200)
+            .data();
+    assertThat(rapport.path("importe").asBoolean()).isTrue();
+    assertThat(rapport.path("total").asInt()).isEqualTo(4500);
+    JsonNode reprise = api.get(e.base() + "/reprise", g).data();
+    assertThat(reprise.path("mode").asText()).isEqualTo("IMPORT");
+    assertThat(reprise.path("nombreLignes").asInt()).isEqualTo(3);
+    assertThat(reprise.path("nombreMembres").asInt()).isEqualTo(2);
+    assertThat(reprise.path("dateDebutReelle").asText()).isEqualTo(j10.toString());
+    assertThat(solde(e, e.awaId())).isEqualTo(2000);
+    assertThat(solde(e, e.bintaId())).isEqualTo(2500);
+
+    // Double comptage refusé dans les deux sens
+    Reponse soldes = api.put(e.base() + "/reprise", g, reprise(j10, e.awaId(), 5000));
+    assertThat(soldes.statut()).isEqualTo(409);
+    assertThat(soldes.code()).isEqualTo("REPRISE_DEJA_SAISIE");
+    Reponse encore =
+        api.postFichier(
+            e.base() + "/reprise/import",
+            g,
+            "fichier",
+            "cahier.csv",
+            valide.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(encore.statut()).isEqualTo(409);
+    assertThat(encore.data().path("mode").asText()).isEqualTo("IMPORT");
+
+    // Activité de la membre : chaque versement à sa date
+    List<String> dates =
+        StreamSupport.stream(
+                api.get("/v1/me/activite?type=REPRISE", e.awa().jeton())
+                    .data()
+                    .path("content")
+                    .spliterator(),
+                false)
+            .map(a -> a.path("date").asText().substring(0, 10))
+            .toList();
+    assertThat(dates).containsExactly(j9.toString(), j10.toString());
+
+    // Annulation puis réimport
+    JsonNode annule =
+        TestDataFactory.attendre(api.delete(e.base() + "/reprise/import", g), 200).data();
+    assertThat(annule.path("nombreLignes").asInt()).isZero();
+    assertThat(solde(e, e.awaId())).isZero();
+    TestDataFactory.attendre(
+        api.postFichier(
+            e.base() + "/reprise/import",
+            g,
+            "fichier",
+            "cahier.csv",
+            valide.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+        200);
+
+    // Gel : un seul message par membre, avec son total
+    TestDataFactory.attendre(api.post(e.base() + "/reprise/figer", g, null), 200);
+    long messagesAwa =
+        StreamSupport.stream(
+                api.get("/v1/notifications?size=50", e.awa().jeton())
+                    .data()
+                    .path("content")
+                    .spliterator(),
+                false)
+            .filter(n -> "SOLDE_DEPART".equals(n.path("type").asText()))
+            .peek(n -> assertThat(n.path("body").asText()).contains("2000 FCFA"))
+            .count();
+    assertThat(messagesAwa).isEqualTo(1);
+    assertThat(
+            api.postFichier(
+                    e.base() + "/reprise/import",
+                    g,
+                    "fichier",
+                    "cahier.csv",
+                    valide.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .code())
+        .isEqualTo("REPRISE_FIGEE");
   }
 }
