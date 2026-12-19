@@ -273,7 +273,12 @@ public class AuthController {
           "Accessible uniquement après connexion complète (JWT requis).\n\n"
               + "**B53** : avec `motDePasse`, `appareilId` et `clientType`, l'appareil devient de"
               + " confiance (jeton hors ligne Keycloak, chiffré en base) : le PIN y suffit ensuite"
-              + " pendant des mois, sans dépendre de SSO Session Idle. Réponse `{confiance}`."
+              + " pendant des mois, sans dépendre de SSO Session Idle. Réponse `{confiance}`.\n\n"
+              + "**B55** : quand `confiance` = true, la réponse porte aussi les jetons de la"
+              + " nouvelle session hors ligne (`access_token`, `refresh_token`, `expires_in`,"
+              + " `refresh_expires_in`, `token_type`, `session_state`, `scope`, mêmes noms que"
+              + " `/login-pin`) : le front les garde à la place de ceux de la connexion, sans"
+              + " reconnexion par PIN. Absents sinon."
               + " Mot de passe faux → 401 `INVALID_CREDENTIALS` (PIN non enregistré). SUPER_ADMIN :"
               + " jamais de session de confiance.",
       security = @SecurityRequirement(name = "bearerAuth"))

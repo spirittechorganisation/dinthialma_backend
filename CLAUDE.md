@@ -50,7 +50,7 @@
 | `/forgot-password/send-otp` | POST | ✅ | – | – | – | – | anti-énumération |
 | `/forgot-password/verify-otp` | POST | ✅ | – | – | – | – | |
 | `/forgot-password/reset` | POST | ✅ | – | – | – | – | |
-| `/pin/setup` | POST | ❌ | ✅ | ✅ | ✅ | ✅ | 🔒 JWT requis ; `motDePasse` + `appareilId` + `clientType` facultatifs (B53) → appareil de confiance, réponse `{confiance}` |
+| `/pin/setup` | POST | ❌ | ✅ | ✅ | ✅ | ✅ | 🔒 JWT requis ; `motDePasse` + `appareilId` + `clientType` facultatifs (B53) → appareil de confiance, réponse `{confiance}` ; B55 : si `confiance`, jetons de la session hors ligne à plat comme `/login-pin` (le front les garde, pas de reconnexion par PIN) |
 | `/login-pin` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | session de **cet** appareil (`appareilId`, B53), aucun repli ; refus Keycloak ou pas de session → `PIN_SESSION_EXPIRED` ; 5 échecs → `PIN_LOCKED` 15 min ; 10 cumulés → `PIN_DISABLED` (SE07) |
 | `/pin/reset/send-otp` | POST | ✅ | – | – | – | – | |
 | `/pin/reset/verify-otp` | POST | ✅ | – | – | – | – | |

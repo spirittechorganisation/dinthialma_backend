@@ -9,6 +9,7 @@ import com.africa.dinthialma_backend.auth.dto.PinSetupResponse;
 import com.africa.dinthialma_backend.auth.entity.OtpVerification;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.auth.entity.UserSession;
+import com.africa.dinthialma_backend.auth.mapper.UserMapper;
 import com.africa.dinthialma_backend.auth.repository.OtpVerificationRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
@@ -60,6 +61,7 @@ public class PinServiceImpl implements PinService {
   private final WhatsappService whatsappService;
   private final OtpGardeService otpGarde;
   private final UserRoleAssignmentRepository roleAssignmentRepository;
+  private final UserMapper userMapper;
 
   /**
    * Encodeur Argon2id – paramètres renforcés pour les PINs courts (6 chiffres). saltLength=16,
@@ -107,7 +109,8 @@ public class PinServiceImpl implements PinService {
           true);
     }
     log.info("Code PIN configuré pour userId={} confiance={}", user.getId(), horsLigne != null);
-    return PinSetupResponse.builder().confiance(horsLigne != null).build();
+    // B55 : jetons de la session hors ligne renvoyés, pas de reconnexion par PIN derrière
+    return userMapper.toPinSetup(horsLigne);
   }
 
   /** Jeton hors ligne obtenu avec le mot de passe fourni à la création du PIN, ou null. */

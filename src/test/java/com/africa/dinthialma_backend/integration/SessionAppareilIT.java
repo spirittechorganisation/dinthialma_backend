@@ -143,6 +143,64 @@ class SessionAppareilIT extends AbstractIntegrationTest {
 
   @Test
   @DisplayName(
+      "B55 : inscription puis création du PIN avec le mot de passe → jetons hors ligne renvoyés,"
+          + " utilisables tout de suite (appel authentifié, refresh) sans reconnexion par PIN")
+  void jetonsRenvoyesParPinSetup() throws Exception {
+    Utilisateur u = donnees.inscrire("JetonsPin");
+    String a = appareil();
+
+    JsonNode r =
+        TestDataFactory.attendre(
+                api.post(
+                    "/v1/auth/pin/setup",
+                    u.jeton(),
+                    Map.of(
+                        "pin", PIN,
+                        "confirmPin", PIN,
+                        "motDePasse", TestDataFactory.MOT_DE_PASSE,
+                        "appareilId", a,
+                        "clientType", "MOBILE")),
+                200)
+            .data();
+
+    assertThat(r.path("confiance").asBoolean()).isTrue();
+    String acces = r.path("access_token").asText();
+    String refresh = r.path("refresh_token").asText();
+    assertThat(acces).isNotBlank();
+    assertThat(r.path("expires_in").asInt()).isPositive();
+    assertThat(r.path("token_type").asText()).isEqualToIgnoringCase("Bearer");
+    // Le jeton renvoyé est bien celui de la session hors ligne enregistrée pour cet appareil
+    assertThat(payload(refresh).path("typ").asText()).isEqualTo("Offline");
+    assertThat(refresh).isEqualTo(jetonStocke(u, a));
+
+    // Appel authentifié avec le jeton renvoyé, sans reconnexion
+    TestDataFactory.attendre(api.get("/v1/profile", acces), 200);
+
+    // Le refresh_token renvoyé se renouvelle normalement
+    JsonNode renouvele =
+        TestDataFactory.attendre(
+                api.post("/v1/auth/refresh", null, Map.of("refreshToken", refresh)), 200)
+            .data();
+    assertThat(renouvele.path("access_token").asText()).isNotBlank();
+  }
+
+  @Test
+  @DisplayName(
+      "B55 : création du PIN sans mot de passe → aucun jeton dans la réponse (ancien comportement)")
+  void pasDeJetonSansConfiance() {
+    Utilisateur u = donnees.inscrire("SansJeton");
+    JsonNode r =
+        TestDataFactory.attendre(
+                api.post("/v1/auth/pin/setup", u.jeton(), Map.of("pin", PIN, "confirmPin", PIN)),
+                200)
+            .data();
+    assertThat(r.path("confiance").asBoolean()).isFalse();
+    assertThat(r.has("access_token")).isFalse();
+    assertThat(r.has("refresh_token")).isFalse();
+  }
+
+  @Test
+  @DisplayName(
       "déconnexion à distance d'un appareil : jeton révoqué chez Keycloak, son PIN refusé"
           + " (PIN_SESSION_EXPIRED) ; l'autre appareil fonctionne")
   void deconnexionADistance() throws Exception {

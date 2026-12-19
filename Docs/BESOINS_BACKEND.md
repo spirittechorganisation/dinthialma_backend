@@ -33,19 +33,19 @@
 | B16 | Code d'invitation de tontine + aperçu public | Partager, Invitation, Scanner | P2 |
 | B17 | Demandes d'adhésion (envoyer, accepter, refuser) | Invitation, À valider | P2 |
 | B18 | Refuser un paiement déclaré | À valider, Reçu | P1 |
-| B19 | Notifications : liens précis + notifications push | Alertes | P1 / P2 |
+| B19 | Notifications : liens précis + notifications push | Alertes | P1 / P2 — liens précis **faits** ; push (P2) **gelé** (2026-12-19, FR11 gelé) |
 | B20 | Appareils connectés (liste, déconnexion à distance) | Paramètres | P2 |
 | B21 | Changer de mot de passe connecté (ancien + nouveau) | Paramètres | P2 |
 | B22 | Préférences utilisateur synchronisées (favoris, mode, montant masqué) | Accueil, Mes tontines | P2 |
-| B23 | Suppression d'une valeur de liste | Listes de valeurs | P2 |
-| B24 | Export des paiements (CSV) | Historique | P2 |
+| B23 | Suppression d'une valeur de liste | Listes de valeurs | P2 — **fini** côté backend (V030) ; écran FR12 gelé |
+| B24 | Export des paiements (CSV) | Historique | P2 — **fini** côté backend (cotisations, retraits, fil d'activité) ; écran FR13 gelé |
 | B25 | Canal d'assistance (contact configurable) | Paramètres > Support | P2 |
 | B26 | Rythme libre (« tous les 3 jours ») + jour et heure d'échéance + rappels avant échéance | Créer, Modifier, Réglages, Fiche, Tours | P1 |
 | B27 | Amendes de retard (tontines rotatives), avec validation du gestionnaire | Réglages, À valider, Fiche, Payer, Mes tontines | P1 |
 | B28 | Prêts sur la cagnotte (tontines événementielles) | Fiche, Demande de prêt, À valider, Distribution | P1 |
 | B29 | Caisses de la tontine (commune, amendes, frais de prêt) et mouvements | Fiche (rubrique Caisse), Réglages | P1 (socle de B27/B28) |
 | B30 | Commission du gestionnaire enregistrée dans la création | Créer une tontine | P1 |
-| B31 | Canaux de notification : in-app, push, WhatsApp (+ SMS pour les jackpots) | Toutes les alertes | P1 |
+| B31 | Canaux de notification : in-app, push, WhatsApp (+ SMS pour les jackpots) | Toutes les alertes | P1 — **gelée** (2026-12-19, FR10 gelé ; attente de l'API LAfricaMobile) |
 | B32 | Rythme du jackpot distinct du rythme de cotisation (N cotisations par tour, rotatives) | Créer, Modifier, Réglages, Fiche, Tours, Payer, Encaisser, À valider, Invitation, Accueil, Mes jackpots | P1 (après B26) |
 | B33 | Cotisation séparée de la remise : retards régularisables, options de remise du jackpot, clôture de la tontine | Tours, Remise du jackpot, Payer, Encaisser, À valider, Réglages, Fiche | P1 (avec B32) |
 | B34 | Tontine groupée : achat groupé d'un produit unique, remis à la fin (sans commission) | Créer, Fiche, Membres, Payer, Encaisser, À valider, Mon espace | P1 (après B33) |
@@ -53,7 +53,7 @@
 | S01 | Socle : ponctualité d'une cotisation (à temps / en retard / non déclarée), distincte du statut | Récap tour, Je cotise, Amendes | P1 (prérequis B26/B27) |
 | S02 | Socle : montants en francs entiers, partages exacts (aucun franc perdu) | Clôture, Distribution, Caisses | P1 (prérequis B27/B28/B29) |
 | B41 | Reprise d'une tontine déjà commencée (cahier papier) : soldes d'ouverture, puis import détaillé | Créer, Membres, Fiche, Historique | P1 — lot 1 **fait** (V048, dans `main`, à mettre en production) ; lot 2 **fait** (branche `feature/b41-lot2-affichage-reprise`, à mettre en production) ; lot 3 import détaillé **à faire** |
-| B42 | Retraits anticipés (épargne événementielle) : solde, retrait total ou partiel, distribution sur le solde | Fiche, Mon espace, À valider, Distribution | P1 — lot 1 **fait** (V044, dans `main`, à mettre en production) ; lot 2 demande du membre **fait** (V049, branche `feature/b41-lot2-affichage-reprise`, à mettre en production) ; lot 3 délai, activité, export **à faire** (frais : voir B56) |
+| B42 | Retraits anticipés (épargne événementielle) : solde, retrait total ou partiel, distribution sur le solde | Fiche, Mon espace, À valider, Distribution | P1 — lot 1 **fait** (V044, dans `main`, à mettre en production) ; lot 2 demande du membre **fait** (V049, branche `feature/b41-lot2-affichage-reprise`, à mettre en production) ; lot 3 délai, activité, export **à faire** (frais : voir B56) ; lot 3 (règle de délai, activité) **gelé** (2026-12-19) |
 | B43 | Correctif : distribution finale de toutes les cotisations validées, quel que soit le statut du membre | Clôture, Distribution, Mes jackpots | **P0 — fait** (2026-11-21, à mettre en production) |
 | B44 | Correctif : aucune nouvelle cotisation pour un membre SORTI ou SUSPENDU (`MEMBRE_INACTIF`) | Payer, Encaisser | **P0 — fait** (2026-11-21, à mettre en production) |
 | B45 | Correctif : garde-fou de date à la clôture d'un tour (`TOUR_NON_COMMENCE`, `CLOTURE_FINALE_PREMATUREE`) | Tours, Remise du jackpot, Clôture | **P0 — fait** (2026-11-21, à mettre en production) |
@@ -61,15 +61,16 @@
 | B47 | Pas de paiement sur un sous-cycle événementiel pas encore commencé | Payer, Encaisser | P1 — fait (2026-11-21, branche `fix/b43-b46-distribution-cloture`) |
 | B48 | Récapitulatifs cohérents avec la distribution : membres SORTI qui ont cotisé | Récap tour, Total par membre | P1 — fait (2026-11-21, branche `feature/b48-recap-inclure-sortis`) |
 | B49 | Saisie groupée des encaissements : une ligne par membre, un seul envoi (suite de FR23, épargne journalière) | Encaisser | **à faire** (priorité à confirmer) |
-| B50 | *Intitulé à compléter : absent de ce document et du suivi local* | — | à confirmer |
+| B50 | Mise à jour du `CLAUDE.md` du backend : codes d'erreur ajoutés depuis B43, règles B43 à B48, `?inclureSortis` (déjà dans Swagger, absent de `CLAUDE.md`) | — (documentation) | P1 — **à faire** (moins d'une demi-journée) |
 | B51 | Répartition finale relisible (FR23) : `GET /distribution`, dans le cycle et la clôture forcée | Distribution, Fiche, Clôture | P1 — **fait** (2026-11-23, dans `main`, à mettre en production) |
-| B52 | *Intitulé à compléter : absent de ce document et du suivi local* | — | à confirmer |
+| B52 | Note dans le fil d'activité (amélioration de confort) | Historique, Accueil (fil) | P2 — **gelée** (2026-12-19) |
 | B53 | Session longue par appareil de confiance (jeton hors ligne, PIN par appareil) | Connexion, Code secret, Paramètres | P1 — **fait** (V046, dans `main`, à mettre en production) |
-| B54 | Petites suites de FR29 : champ `montant` dans la notification `RETRAIT_REMIS`, `soldeLe` dans `recap/{cycleId}` | Alertes, Récap tour | P2 — **à faire** (0,25 j, voir 7.5) |
-| B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **à faire** (0,25 j, voir 7.5) |
+| B54 | Petites suites de FR29 : champ `montant` dans la notification `RETRAIT_REMIS`, `soldeLe` dans `recap/{cycleId}` | Alertes, Récap tour | P2 — **gelée** (2026-12-19) ; peut partir avec B55 (0,25 j, voir 7.5) |
+| B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **fait** le 2026-12-19 (sans migration, branche `feature/b55-jetons-pin-setup`) : avec `confiance` = true, `access_token`, `refresh_token`, `expires_in`, `refresh_expires_in`, `token_type`, `session_state`, `scope` (noms de `/login-pin`) ; absents sinon |
 | B57 | Moyens de paiement des cotisations et de réception du jackpot, choisis par le gestionnaire ; frais des opérateurs | Créer, Payer, Encaisser, Remise, Réglages | P1 — lots 1, 2 et 3 **faits** (V050, V051, V052, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.6) |
 | B58 | Retours du front pour FR39 : moyens de paiement dans `/me/summary`, simulation publique des frais, somme versée dans `/me/jackpots`, schémas OpenAPI dédoublonnés | Payer, Je cotise, Mes jackpots, assistant de création | P1 — **fait** le 2026-12-12 (sans migration, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.7) |
 | B56 | Règles d'abandon déclarées à la création : remboursement à la clôture ou immédiat, commission de retrait, tour de remboursement en rotative | Créer, Réglages, Membres, Retraits, Clôture | P1 — **spécifié** (2026-11-28, voir 7.4) ; `regleRetrait` figée hors BROUILLON **faite** (branche `feature/b41-lot2-affichage-reprise`) ; lots 1 et 2 **à faire** |
+| B59 | Audit P0 de fiabilité : checklist par parcours critique (WhatsApp/OpenWA, paiements manuels, jackpot, commissions, retraits, journaux) — tests existants, cas limites, détection et traçage des échecs d'envoi (aucun journal des envois OpenWA aujourd'hui) | — (fiabilité) | **P0** — à faire (semaine du 2026-12-21) |
 
 ---
 
@@ -1047,12 +1048,13 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 
 ### 7.5 Petites suites (B54, B55)
 
-#### B54 — Petites suites de FR29 (P2, 0,25 j, à faire)
+#### B54 — Petites suites de FR29 (P2, 0,25 j, **gelée** le 2026-12-19)
 - **Notification `RETRAIT_REMIS`** : ajouter le champ `montant` (montant remis, en francs) à la notification, pour que le front l'affiche sans analyser le texte.
 - **`GET /cotisations/recap/{cycleId}`** : renvoyer `soldeLe` sur chaque ligne (membre soldé, B42), comme `recap-total`.
 
-#### B55 — Jetons de la session hors ligne à la création du PIN (P2, 0,25 j, à faire)
+#### B55 — Jetons de la session hors ligne à la création du PIN (P2, 0,25 j, **fait** le 2026-12-19)
 - **`POST /v1/auth/pin/setup`** : quand l'appareil devient de confiance (B53 : `motDePasse`, `appareilId`, `clientType` fournis), renvoyer dans la réponse les jetons de la nouvelle session hors ligne (`access_token`, `refresh_token`), pour que le front remplace ses jetons sans reconnexion.
+- **Fait** : réponse `{confiance, access_token, refresh_token, expires_in, refresh_expires_in, token_type, session_state, scope}` (mêmes noms que `/login-pin`) quand `confiance` = true ; sans confiance (pas de mot de passe, SUPER_ADMIN), seule `confiance` est renvoyée, comme avant. Le `refresh_token` renvoyé est le jeton hors ligne enregistré pour l'appareil (`/v1/auth/refresh` l'accepte). Tests : `PinServiceImplTest`, `SessionAppareilIT` (inscription → `pin/setup` → `GET /v1/profile` et `/refresh` avec les jetons renvoyés).
 
 ### 7.6 Moyens de paiement et de remise (B57, décidé le 2026-12-08)
 
