@@ -61,7 +61,7 @@
 | B47 | Pas de paiement sur un sous-cycle événementiel pas encore commencé | Payer, Encaisser | P1 — fait (2026-11-21, branche `fix/b43-b46-distribution-cloture`) |
 | B48 | Récapitulatifs cohérents avec la distribution : membres SORTI qui ont cotisé | Récap tour, Total par membre | P1 — fait (2026-11-21, branche `feature/b48-recap-inclure-sortis`) |
 | B49 | Saisie groupée des encaissements : une ligne par membre, un seul envoi (suite de FR23, épargne journalière) | Encaisser | **à faire** (priorité à confirmer) |
-| B50 | *Intitulé à compléter : absent de ce document et du suivi local* | — | à confirmer |
+| B50 | Rangement : `CLAUDE.md` à jour des codes `DATE_DEBUT_PASSEE`, `TOUR_NON_COMMENCE`, `CLOTURE_FINALE_PREMATUREE`, `MEMBRE_INACTIF`, du cas B47 de `ECHEANCE_NON_OUVERTE`, des règles B43–B48 et de `inclureSortis` | — (documentation) | **fait** (2026-12-19, branche `docs/b50-claude-md`) |
 | B51 | Répartition finale relisible (FR23) : `GET /distribution`, dans le cycle et la clôture forcée | Distribution, Fiche, Clôture | P1 — **fait** (2026-11-23, dans `main`, à mettre en production) |
 | B52 | *Intitulé à compléter : absent de ce document et du suivi local* | — | à confirmer |
 | B53 | Session longue par appareil de confiance (jeton hors ligne, PIN par appareil) | Connexion, Code secret, Paramètres | P1 — **fait** (V046, dans `main`, à mettre en production) |
