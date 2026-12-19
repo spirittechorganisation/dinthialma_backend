@@ -902,6 +902,12 @@ Tout réactiver : `OPENWA_CATEGORIES=OTP,INVITATION,JACKPOT,COTISATION,RAPPEL`. 
 WhatsApp passe par une méthode de `WhatsappService` rattachée à une famille (`sendCotisation`,
 `sendRappelEcheance`…), jamais par `send(phone, message)` directement.
 
+**Journaux et délais (B59, R1–R2)** : un envoi WhatsApp ou SMS ne journalise **ni le texte** (il peut porter un code
+OTP) **ni le numéro en clair** (`PhoneUtils.masquer` : `221*******01`) ; en échec, le type d'exception seulement
+(son message reprend l'URL : numéro, mot de passe LAfricaMobile). Clients HTTP sortants : `ClientsHttp.avecDelais()`
+(connexion 3 s, lecture 10 s), jamais `RestClient.create()`. Le mode mock (`openwa.mock`, `lam.sms.mock`, développement)
+affiche toujours le message complet.
+
 ---
 
 ## Roadmap des sprints
@@ -1208,6 +1214,9 @@ défaut) et remise automatique à l'échéance (réglage, désactivé par défau
     (réglage, membres, commission modifiés) : pas de recalcul toutes les 5 min. Audit au nom du gestionnaire.
   - **Concurrence** : `TontineRepository.verrouiller` (`SELECT … FOR UPDATE`) au début de toute remise
     (`closeCycle`, remise automatique) et de l'ouverture : une seule à la fois par tontine, entre instances.
+    Aussi (B59, R3–R4) : désignation des gagnants (`selectionnerBeneficiaire`) et toute écriture de retrait
+    (`RetraitEpargneServiceImpl` : saisie, demande, acceptation, remise, refus, annulation) ; verrou pris **avant**
+    les contrôles (tour sans gagnant, solde), pour qu'ils lisent l'état à jour.
 - **Lot 4 — clôture de la tontine** (`ClotureTontineService`, `PUT /v1/tontines/{id}/cloturer`, décisions du
   2026-11-16) : le gestionnaire clôture (ACTIVE ou SUSPENDUE → TERMINEE, irréversible) ; l'app ne clôture
   jamais seule.
