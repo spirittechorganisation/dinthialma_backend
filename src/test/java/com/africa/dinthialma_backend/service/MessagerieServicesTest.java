@@ -19,6 +19,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -26,6 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * serveur local ; mode mock et panne réseau sans effet sur l'appelant.
  */
 @DisplayName("Messagerie : WhatsappService et SmsService")
+@ExtendWith(OutputCaptureExtension.class)
 class MessagerieServicesTest {
 
   private HttpServer serveur;
@@ -161,6 +165,19 @@ class MessagerieServicesTest {
       assertThat(requetes).hasSize(2);
       assertThat(requetes.get(0)).contains("Rappel veille");
       assertThat(requetes.get(1)).contains("Cotisation validée");
+    }
+
+    @Test
+    @DisplayName("OTP affiché en clair dans les logs seulement si le réglage local est activé")
+    void otpDansLesLogs(CapturedOutput sortie) {
+      whatsapp(false, base).sendOtp("221770000001", "111111");
+      assertThat(sortie.getAll()).doesNotContain("OTP [dev]");
+
+      WhatsappService s = whatsapp(false, base);
+      ReflectionTestUtils.setField(s, "afficherOtp", true);
+      s.sendOtp("221770000002", "222222");
+      assertThat(sortie.getAll()).contains("OTP [dev]", "221770000002", "222222");
+      assertThat(requetes).hasSize(2);
     }
 
     @Test
