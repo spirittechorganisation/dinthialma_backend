@@ -1,5 +1,7 @@
 package com.africa.dinthialma_backend.notification.service;
 
+import com.africa.dinthialma_backend.common.util.ClientsHttp;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import java.net.URI;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +38,8 @@ public class SmsService {
   @Value("${lam.sms.mock:false}")
   private boolean mock;
 
-  private final RestClient restClient = RestClient.create();
+  /** Délais d'expiration (B59, R2). */
+  private RestClient restClient = ClientsHttp.avecDelais();
 
   /**
    * Envoie un SMS via LAfricaMobile. En mode mock ({@code lam.sms.mock=true}), affiche le message
@@ -75,11 +78,13 @@ public class SmsService {
               .toUri();
 
       restClient.get().uri(uri).retrieve().toBodilessEntity();
-      log.info("SMS envoyé à {} – message : {}", to, message);
+      // B59, R1 : ni le texte (code OTP) ni le numéro en clair
+      log.info("SMS envoyé à {} ({} caractères)", PhoneUtils.masquer(to), message.length());
 
     } catch (Exception e) {
       // SMS non bloquant – on log l'erreur sans la propager
-      log.error("Échec envoi SMS à {} : {}", to, e.getMessage());
+      // Pas e.getMessage() : il reprend l'URL, donc le mot de passe du compte et le numéro
+      log.error("Échec envoi SMS à {} : {}", PhoneUtils.masquer(to), e.getClass().getSimpleName());
     }
   }
 

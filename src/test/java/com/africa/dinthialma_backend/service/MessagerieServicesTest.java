@@ -3,6 +3,11 @@ package com.africa.dinthialma_backend.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.africa.dinthialma_backend.common.util.ClientsHttp;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.service.SmsService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
@@ -11,6 +16,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -20,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -241,6 +248,99 @@ class MessagerieServicesTest {
       assertThat(requetes).isEmpty();
       assertThatCode(() -> sms(false, "http://127.0.0.1:1").send("1", "x"))
           .doesNotThrowAnyException();
+    }
+  }
+
+  @Nested
+  @DisplayName("B59 : journaux sans OTP ni numéro (R1), délais d'expiration (R2)")
+  class Fiabilite {
+
+    private ListAppender<ILoggingEvent> journal(Class<?> service) {
+      Logger logger = (Logger) LoggerFactory.getLogger(service);
+      ListAppender<ILoggingEvent> appender = new ListAppender<>();
+      appender.start();
+      logger.addAppender(appender);
+      return appender;
+    }
+
+    private static String texte(ListAppender<ILoggingEvent> journal) {
+      return journal.list.stream()
+          .map(ILoggingEvent::getFormattedMessage)
+          .reduce("", (a, b) -> a + "\n" + b);
+    }
+
+    private WhatsappService whatsapp(String url) {
+      WhatsappService s = new WhatsappService();
+      ReflectionTestUtils.setField(s, "apiUrl", url);
+      ReflectionTestUtils.setField(s, "mock", false);
+      ReflectionTestUtils.setField(s, "appUrl", "https://app.test");
+      return s;
+    }
+
+    private SmsService sms(String url) {
+      SmsService s = new SmsService();
+      ReflectionTestUtils.setField(s, "apiUrl", url);
+      ReflectionTestUtils.setField(s, "accountId", "compte");
+      ReflectionTestUtils.setField(s, "password", "secret-lam");
+      ReflectionTestUtils.setField(s, "sender", "DINTHIALMA");
+      ReflectionTestUtils.setField(s, "mock", false);
+      return s;
+    }
+
+    @Test
+    @DisplayName(
+        "envoi réussi ou en échec : ni le code OTP, ni le numéro, ni le mot de passe du compte SMS"
+            + " dans les journaux ; numéro masqué")
+    void journauxSansSecret() {
+      ListAppender<ILoggingEvent> wa = journal(WhatsappService.class);
+      ListAppender<ILoggingEvent> sm = journal(SmsService.class);
+
+      whatsapp(base).sendOtp("221770000001", "654321");
+      whatsapp("http://127.0.0.1:1").sendOtp("221770000001", "654321");
+      sms(base).sendOtp("221770000001", "654321");
+      sms("http://127.0.0.1:1").sendOtp("221770000001", "654321");
+
+      assertThat(requetes).hasSize(2);
+      for (String t : List.of(texte(wa), texte(sm))) {
+        assertThat(t)
+            .contains("221*******01")
+            .doesNotContain("654321")
+            .doesNotContain("221770000001")
+            .doesNotContain("secret-lam");
+      }
+    }
+
+    @Test
+    @DisplayName("fournisseur qui ne répond pas : l'envoi abandonne au délai, sans exception")
+    void delaiExpire() {
+      serveur.createContext(
+          "/lent",
+          echange -> {
+            try {
+              Thread.sleep(3000);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+            echange.sendResponseHeaders(200, -1);
+            echange.close();
+          });
+      WhatsappService s = whatsapp(base + "/lent");
+      ReflectionTestUtils.setField(
+          s, "restClient", ClientsHttp.avecDelais(Duration.ofSeconds(1), Duration.ofMillis(200)));
+
+      long debut = System.nanoTime();
+      assertThatCode(() -> s.send("221770000001", "x")).doesNotThrowAnyException();
+      assertThat(Duration.ofNanos(System.nanoTime() - debut)).isLessThan(Duration.ofSeconds(2));
+      assertThat(ClientsHttp.LECTURE).isEqualTo(Duration.ofSeconds(10));
+      assertThat(ClientsHttp.avecDelais()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("masquage : 3 premiers et 2 derniers chiffres ; numéro court entièrement masqué")
+    void masquage() {
+      assertThat(PhoneUtils.masquer("+221770000101")).isEqualTo("221*******01");
+      assertThat(PhoneUtils.masquer("123456")).isEqualTo("******");
+      assertThat(PhoneUtils.masquer(null)).isNull();
     }
   }
 }

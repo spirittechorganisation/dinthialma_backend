@@ -1108,6 +1108,9 @@ public class CycleServiceImpl implements CycleService {
     Tontine tontine = findTontineById(tontineId);
     assertIsCreatorOrSuperAdmin(caller, tontine);
 
+    // B59, R3 : une seule désignation à la fois par tontine (double clic sur « tirage ») ; le
+    // contrôle « tour sans gagnant » et les éligibles sont lus après le verrou, donc à jour
+    tontineRepository.verrouiller(tontineId);
     CycleTontine cycle = cycleOuvertALaDesignation(tontine, cycleId);
 
     List<TontineMembre> eligibles = eligibles(tontineId);
