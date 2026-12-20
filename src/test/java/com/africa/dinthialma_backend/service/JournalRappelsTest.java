@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.africa.dinthialma_backend.notification.codeList.CanalRappel;
 import com.africa.dinthialma_backend.notification.codeList.NatureRappel;
+import com.africa.dinthialma_backend.notification.codeList.StatutRappel;
 import com.africa.dinthialma_backend.notification.repository.RappelEnvoyeRepository;
 import com.africa.dinthialma_backend.notification.service.JournalRappels;
 import java.util.UUID;
@@ -50,5 +51,32 @@ class JournalRappelsTest {
                 NatureRappel.HEURES_AVANT,
                 CanalRappel.IN_APP))
         .isFalse();
+  }
+
+  @Test
+  @DisplayName("B59, R7 : issue d'un essai : réussi = ENVOYE, échoué = ECHEC (retenté ensuite)")
+  void terminer() {
+    UUID echeance = UUID.randomUUID();
+    UUID user = UUID.randomUUID();
+
+    journal.terminer(echeance, user, NatureRappel.VEILLE, CanalRappel.WHATSAPP, false);
+    journal.terminer(echeance, user, NatureRappel.HEURES_AVANT, CanalRappel.WHATSAPP, true);
+
+    verify(repository)
+        .terminer(
+            eq(echeance),
+            eq(user),
+            eq(NatureRappel.VEILLE),
+            eq(CanalRappel.WHATSAPP),
+            eq(StatutRappel.ECHEC),
+            any());
+    verify(repository)
+        .terminer(
+            eq(echeance),
+            eq(user),
+            eq(NatureRappel.HEURES_AVANT),
+            eq(CanalRappel.WHATSAPP),
+            eq(StatutRappel.ENVOYE),
+            any());
   }
 }

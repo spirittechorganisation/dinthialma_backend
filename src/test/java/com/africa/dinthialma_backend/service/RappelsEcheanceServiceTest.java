@@ -23,6 +23,7 @@ import com.africa.dinthialma_backend.notification.codeList.CanalRappel;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.NatureRappel;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
+import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
 import com.africa.dinthialma_backend.notification.service.JournalRappels;
 import com.africa.dinthialma_backend.notification.service.RappelsEcheanceService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
@@ -383,5 +384,32 @@ class RappelsEcheanceServiceTest {
             argThat(m -> m.contains("1 membre n'a") && !m.contains("Moussa")),
             eq(tontine.getId()),
             any());
+  }
+
+  @Test
+  @DisplayName(
+      "B59, R7 : l'issue de chaque WhatsApp va au journal (échec : retenté au passage suivant)")
+  void issueWhatsapp() {
+    when(whatsappService.sendRappelEcheance(eq(refuse.getUser().getPhone()), anyString()))
+        .thenReturn(StatutEnvoi.ECHEC);
+    when(whatsappService.sendRappelEcheance(eq(absent.getUser().getPhone()), anyString()))
+        .thenReturn(StatutEnvoi.ENVOYE);
+
+    service.traiter(ECHEANCE.minusDays(1).withHour(18));
+
+    verify(journal)
+        .terminer(
+            echeance.getId(),
+            refuse.getUser().getId(),
+            NatureRappel.VEILLE,
+            CanalRappel.WHATSAPP,
+            false);
+    verify(journal)
+        .terminer(
+            echeance.getId(),
+            absent.getUser().getId(),
+            NatureRappel.VEILLE,
+            CanalRappel.WHATSAPP,
+            true);
   }
 }

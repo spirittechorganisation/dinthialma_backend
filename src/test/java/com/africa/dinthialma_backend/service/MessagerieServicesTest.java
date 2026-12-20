@@ -8,9 +8,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.africa.dinthialma_backend.common.util.ClientsHttp;
 import com.africa.dinthialma_backend.common.util.PhoneUtils;
+import com.africa.dinthialma_backend.notification.codeList.CanalEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
+import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
+import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
 import com.africa.dinthialma_backend.notification.service.SmsService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois;
+import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois.Trace;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -30,6 +35,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * WhatsApp (open-wa) et SMS (LAfricaMobile) : contenu des messages et appel HTTP réel vers un faux
@@ -341,6 +348,192 @@ class MessagerieServicesTest {
       assertThat(PhoneUtils.masquer("+221770000101")).isEqualTo("221*******01");
       assertThat(PhoneUtils.masquer("123456")).isEqualTo("******");
       assertThat(PhoneUtils.masquer(null)).isNull();
+    }
+  }
+
+  @Nested
+  @DisplayName("B59 : envoi après commit (R5), journal de chaque essai (R6), rappel immédiat (R7)")
+  class JournalEtCommit {
+
+    private final List<Trace> traces = new ArrayList<>();
+
+    private WhatsappService whatsapp(boolean mock, String url) {
+      WhatsappService s = new WhatsappService();
+      ReflectionTestUtils.setField(s, "apiUrl", url);
+      ReflectionTestUtils.setField(s, "mock", mock);
+      ReflectionTestUtils.setField(s, "appUrl", "https://app.test");
+      ReflectionTestUtils.setField(s, "journalEnvois", (JournalEnvois) traces::add);
+      return s;
+    }
+
+    private SmsService sms(boolean mock, String url) {
+      SmsService s = new SmsService();
+      ReflectionTestUtils.setField(s, "apiUrl", url);
+      ReflectionTestUtils.setField(s, "accountId", "compte");
+      ReflectionTestUtils.setField(s, "password", "secret");
+      ReflectionTestUtils.setField(s, "sender", "DINTHIALMA");
+      ReflectionTestUtils.setField(s, "mock", mock);
+      ReflectionTestUtils.setField(s, "journalEnvois", (JournalEnvois) traces::add);
+      return s;
+    }
+
+    @AfterEach
+    void nettoyer() {
+      if (TransactionSynchronizationManager.isSynchronizationActive()) {
+        TransactionSynchronizationManager.clearSynchronization();
+      }
+      TransactionSynchronizationManager.setActualTransactionActive(false);
+    }
+
+    private void ouvrirTransaction() {
+      TransactionSynchronizationManager.initSynchronization();
+      TransactionSynchronizationManager.setActualTransactionActive(true);
+    }
+
+    private void fermerTransaction(int statut) {
+      List<TransactionSynchronization> s = TransactionSynchronizationManager.getSynchronizations();
+      TransactionSynchronizationManager.clearSynchronization();
+      TransactionSynchronizationManager.setActualTransactionActive(false);
+      s.forEach(x -> x.afterCompletion(statut));
+    }
+
+    @Test
+    @DisplayName("WhatsApp : ENVOYE, ECHEC (type d'erreur), IGNORE (famille désactivée), SIMULE")
+    void journalWhatsapp() {
+      whatsapp(false, base).sendOtp("221770000001", "123456");
+      whatsapp(false, "http://127.0.0.1:1").sendJackpotNotification("221770000001", "T", "5 F");
+      WhatsappService limite = whatsapp(false, base);
+      ReflectionTestUtils.setField(limite, "categories", EnumSet.of(CategorieWhatsapp.OTP));
+      limite.sendCotisation("221770000001", "Cotisation validée");
+      whatsapp(true, base).send("221770000001", "x");
+
+      assertThat(traces)
+          .extracting(Trace::statut)
+          .containsExactly(
+              StatutEnvoi.ENVOYE, StatutEnvoi.ECHEC, StatutEnvoi.IGNORE, StatutEnvoi.SIMULE);
+      assertThat(traces).extracting(Trace::canal).containsOnly(CanalEnvoi.WHATSAPP);
+      assertThat(traces)
+          .extracting(Trace::type)
+          .containsExactly(
+              TypeMessage.OTP, TypeMessage.JACKPOT, TypeMessage.COTISATION, TypeMessage.LIBRE);
+      assertThat(traces.get(0).famille()).isEqualTo(CategorieWhatsapp.OTP);
+      assertThat(traces.get(0).erreur()).isNull();
+      assertThat(traces.get(1).erreur()).isNotBlank().doesNotContain("221770000001");
+      assertThat(traces.get(2).erreur()).isEqualTo("Famille désactivée");
+      assertThat(traces.get(3).famille()).isNull();
+      assertThat(requetes).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("chaque modèle WhatsApp porte son type dans le journal")
+    void typesWhatsapp() {
+      WhatsappService s = whatsapp(true, base);
+      s.sendContributionReminder("1", "T", "1 F");
+      s.sendTontineInvite("1", "T");
+      s.sendEvenementielleRappelAttente("1", "T", "E", 3, "1 F");
+      s.sendEvenementielleRappelPeriode("1", "T", "E", 3, "1 F");
+      s.sendEvenementielleUrgent("1", "T", "E", 3, "1 F");
+      s.sendDistributionFinale("1", "T", "1", "1");
+      s.sendDistributionFinaleAdmin("1", "T", "1", 1);
+      s.sendJackpotManuelAdmin("1", "A", 1, "T");
+      s.sendRetraitRemis("1", "T", "1", "0");
+      s.sendRetraitDemande("1", "A", "T", "1");
+      s.sendRetraitAccepte("1", "T", "1");
+      s.sendRetraitRefuse("1", "T", "1", "motif");
+      s.sendSoldeDepart("1", "T", "1", "01/01/2026");
+
+      assertThat(traces)
+          .extracting(Trace::type)
+          .containsExactly(
+              TypeMessage.RAPPEL_COTISATION,
+              TypeMessage.INVITATION_TONTINE,
+              TypeMessage.RAPPEL_EVENEMENTIEL,
+              TypeMessage.RAPPEL_EVENEMENTIEL,
+              TypeMessage.RAPPEL_EVENEMENTIEL,
+              TypeMessage.DISTRIBUTION_FINALE,
+              TypeMessage.DISTRIBUTION_FINALE_ADMIN,
+              TypeMessage.JACKPOT_MANUEL_ADMIN,
+              TypeMessage.RETRAIT_REMIS,
+              TypeMessage.RETRAIT_DEMANDE,
+              TypeMessage.RETRAIT_ACCEPTE,
+              TypeMessage.RETRAIT_REFUSE,
+              TypeMessage.SOLDE_DEPART);
+      assertThat(traces).extracting(Trace::statut).containsOnly(StatutEnvoi.SIMULE);
+    }
+
+    @Test
+    @DisplayName("SMS : ENVOYE, ECHEC, SIMULE, avec la famille équivalente")
+    void journalSms() {
+      sms(false, base).sendOtp("221770000001", "654321");
+      sms(false, "http://127.0.0.1:1").sendTontineInvite("221770000001", "T");
+      SmsService mock = sms(true, base);
+      mock.sendContributionReminder("1", "T", "1 F");
+      mock.sendJackpotNotification("1", "T", "1 F");
+      mock.send("1", "x");
+
+      assertThat(traces).extracting(Trace::canal).containsOnly(CanalEnvoi.SMS);
+      assertThat(traces)
+          .extracting(Trace::statut)
+          .containsExactly(
+              StatutEnvoi.ENVOYE,
+              StatutEnvoi.ECHEC,
+              StatutEnvoi.SIMULE,
+              StatutEnvoi.SIMULE,
+              StatutEnvoi.SIMULE);
+      assertThat(traces)
+          .extracting(Trace::famille)
+          .containsExactly(
+              CategorieWhatsapp.OTP,
+              CategorieWhatsapp.INVITATION,
+              CategorieWhatsapp.RAPPEL,
+              CategorieWhatsapp.JACKPOT,
+              null);
+      assertThat(traces.get(1).erreur()).isNotBlank().doesNotContain("secret");
+    }
+
+    @Test
+    @DisplayName(
+        "R5 : dans une transaction rien ne part avant le commit ; annulée : rien ne part, IGNORE")
+    void apresCommit() {
+      WhatsappService wa = whatsapp(false, base);
+      SmsService sm = sms(false, base);
+
+      ouvrirTransaction();
+      wa.sendOtp("221770000001", "123456");
+      sm.sendOtp("221770000001", "123456");
+      assertThat(requetes).isEmpty();
+      assertThat(traces).isEmpty();
+      fermerTransaction(TransactionSynchronization.STATUS_COMMITTED);
+      assertThat(requetes).hasSize(2);
+
+      ouvrirTransaction();
+      wa.sendTontineInvite("221770000001", "T");
+      wa.send("221770000001", "x");
+      sm.send("221770000001", "x");
+      fermerTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+      assertThat(requetes).hasSize(2);
+      assertThat(traces.subList(2, 5))
+          .allSatisfy(
+              t -> {
+                assertThat(t.statut()).isEqualTo(StatutEnvoi.IGNORE);
+                assertThat(t.erreur()).isEqualTo("Opération annulée avant le commit");
+              });
+    }
+
+    @Test
+    @DisplayName(
+        "R7 : rappel d'échéance envoyé tout de suite, même en transaction ; issue renvoyée")
+    void rappelImmediat() {
+      ouvrirTransaction();
+      assertThat(whatsapp(false, base).sendRappelEcheance("221770000001", "Rappel"))
+          .isEqualTo(StatutEnvoi.ENVOYE);
+      assertThat(requetes).hasSize(1);
+      assertThat(whatsapp(false, "http://127.0.0.1:1").sendRappelEcheance("221770000001", "R"))
+          .isEqualTo(StatutEnvoi.ECHEC);
+      WhatsappService limite = whatsapp(false, base);
+      ReflectionTestUtils.setField(limite, "categories", EnumSet.of(CategorieWhatsapp.OTP));
+      assertThat(limite.sendRappelEcheance("221770000001", "R")).isEqualTo(StatutEnvoi.IGNORE);
+      assertThat(traces).extracting(Trace::type).containsOnly(TypeMessage.RAPPEL_ECHEANCE);
     }
   }
 }

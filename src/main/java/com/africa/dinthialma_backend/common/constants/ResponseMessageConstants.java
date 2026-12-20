@@ -227,4 +227,7 @@ public final class ResponseMessageConstants {
   public static final String CODELIST_PUT_FAILURE = "Échec de la mise à jour du code list";
   public static final String CODELIST_PUT_FAILURE_BAD_REQUEST =
       "L'id du body ne correspond pas à l'id du path";
+
+  // ─── Journal des envois WhatsApp / SMS (B59, R6) ───────────────────────────
+  public static final String ENVOIS_LIST_SUCCESS = "Journal des envois récupéré avec succès";
 }
