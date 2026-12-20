@@ -138,7 +138,10 @@ public class UserProfileServiceImpl implements UserProfileService {
     phoneChangeRequestRepository.save(changeReq);
     whatsappService.sendOtp(newPhone, otp);
 
-    log.info("[Profile] OTP changement numéro envoyé – userId={} → {}", user.getId(), newPhone);
+    log.info(
+        "[Profile] OTP changement numéro envoyé – userId={} → {}",
+        user.getId(),
+        PhoneUtils.masquer(newPhone));
   }
 
   @Override
@@ -184,7 +187,11 @@ public class UserProfileServiceImpl implements UserProfileService {
     changeReq.setVerified(true);
     phoneChangeRequestRepository.save(changeReq);
 
-    log.info("[Profile] Numéro changé – userId={} {} → {}", user.getId(), oldPhone, newPhone);
+    log.info(
+        "[Profile] Numéro changé – userId={} {} → {}",
+        user.getId(),
+        PhoneUtils.masquer(oldPhone),
+        PhoneUtils.masquer(newPhone));
   }
 
   // ─── Helpers ─────────────────────────────────────────────────────────
@@ -242,7 +249,7 @@ public class UserProfileServiceImpl implements UserProfileService {
           .get(keycloakId)
           .update(userRep);
 
-      log.debug("[Profile] Keycloak username/phone mis à jour → {}", newPhone);
+      log.debug("[Profile] Keycloak username/phone mis à jour → {}", PhoneUtils.masquer(newPhone));
     } catch (Exception e) {
       log.error("[Profile] Échec mise à jour Keycloak phone : {}", e.getMessage());
       throw new RuntimeException("Impossible de mettre à jour le numéro dans l'IAM", e);

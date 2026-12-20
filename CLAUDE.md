@@ -450,6 +450,14 @@ avec `CsvExport.reponse(fichier)`.
   (`A_TEMPS` | `EN_RETARD` | `NON_DECLAREE`) : `datePaiement` sinon `createdAt`, comparée à
   l'échéance du tour (fin du jour `dateFin` en attendant B26) ; une cotisation REFUSE ne compte pas.
 - **JPQL** : pas de `SELECT DISTINCT` dans les repositories — PostgreSQL gère la déduplication nativement
+- **Requête en double** (B59, R8) : une contrainte d'unicité violée en base donne **409**, jamais 500
+  (`ApiExceptionHandler`, `DataIntegrityViolationException`) ; code métier pour les index connus (table
+  `CONTRAINTES` : `uq_cot_echeance_membre_actif` → `COTISATION_ALREADY_EXISTS`, `uq_retrait_en_cours_membre` →
+  `RETRAIT_DEJA_EN_COURS`…), sinon `CONFLICT`. Tout nouvel index unique métier y est ajouté.
+- **Écritures concurrentes sur une cotisation** (B59, R9) : valider, refuser et corriger prennent
+  `TontineRepository.verrouiller` avant de relire la cotisation (même ordre que la remise : tontine puis cotisations).
+- **Journaux** (B59, R10) : jamais de numéro ni d'e-mail en clair, à tout niveau : `PhoneUtils.masquer(phone)`
+  (`221*******01`) ou `Masquage.identifiant(identifiant)` (numéro ou e-mail : `a***@exemple.sn`).
 
 ### Pagination — pattern standard
 

@@ -137,7 +137,9 @@ public class PinServiceImpl implements PinService {
   public LoginResponse loginWithPin(PinLoginRequest request) throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone());
     log.debug(
-        "Tentative de connexion PIN pour phone={} clientType={}", phone, request.getClientType());
+        "Tentative de connexion PIN pour phone={} clientType={}",
+        PhoneUtils.masquer(phone),
+        request.getClientType());
 
     // Relecture verrouillée : deux appareils en parallèle comptent leurs échecs sans en perdre
     User user =
@@ -273,14 +275,16 @@ public class PinServiceImpl implements PinService {
   @Transactional
   public void sendResetPinOtp(String phone) throws CustomException {
     phone = PhoneUtils.normalize(phone);
-    log.debug("Envoi OTP reset PIN pour : {}", phone);
+    log.debug("Envoi OTP reset PIN pour : {}", PhoneUtils.masquer(phone));
 
     // Limite d'envoi appliquée avant le test d'existence : même réponse pour un numéro inconnu
     otpGarde.autoriserEnvoi(phone, Constants.OtpPurpose.RESET_PIN);
 
     if (!userRepository.existsByPhone(phone)) {
       // Anti-énumération : réponse silencieuse
-      log.debug("Numéro {} inconnu – réponse silencieuse (anti-énumération PIN)", phone);
+      log.debug(
+          "Numéro {} inconnu – réponse silencieuse (anti-énumération PIN)",
+          PhoneUtils.masquer(phone));
       return;
     }
 
@@ -307,14 +311,14 @@ public class PinServiceImpl implements PinService {
 
     otpVerificationRepository.save(otp);
     whatsappService.sendOtp(phone, code);
-    log.info("OTP reset PIN envoyé au numéro : {}", phone);
+    log.info("OTP reset PIN envoyé au numéro : {}", PhoneUtils.masquer(phone));
   }
 
   @Override
   @Transactional
   public void verifyResetPinOtp(String phone, String code) throws CustomException {
     phone = PhoneUtils.normalize(phone);
-    log.debug("Vérification OTP reset PIN pour : {}", phone);
+    log.debug("Vérification OTP reset PIN pour : {}", PhoneUtils.masquer(phone));
 
     OtpVerification otp =
         otpVerificationRepository
@@ -326,25 +330,25 @@ public class PinServiceImpl implements PinService {
                         ResponseMessageConstants.AUTH_OTP_INVALID, ErrorCode.OTP_INVALID));
 
     if (otp.isExpired()) {
-      log.warn("OTP reset PIN expiré pour : {}", phone);
+      log.warn("OTP reset PIN expiré pour : {}", PhoneUtils.masquer(phone));
       throw new BadRequestException(
           ResponseMessageConstants.AUTH_OTP_INVALID, ErrorCode.OTP_EXPIRED);
     }
     if (!otp.getCode().equals(code)) {
-      log.warn("OTP reset PIN incorrect pour : {}", phone);
+      log.warn("OTP reset PIN incorrect pour : {}", PhoneUtils.masquer(phone));
       throw OtpGardeService.erreurCodeFaux(otpGarde.enregistrerEchec(otp));
     }
 
     otp.setVerified(true);
     otpVerificationRepository.save(otp);
-    log.info("OTP reset PIN vérifié pour : {}", phone);
+    log.info("OTP reset PIN vérifié pour : {}", PhoneUtils.masquer(phone));
   }
 
   @Override
   @Transactional
   public void resetPin(PinResetRequest request) throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone());
-    log.debug("Reset PIN pour : {}", phone);
+    log.debug("Reset PIN pour : {}", PhoneUtils.masquer(phone));
 
     // Vérifier l'OTP vérifié non consommé
     OtpVerification otp =

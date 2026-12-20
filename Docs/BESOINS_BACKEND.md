@@ -69,9 +69,8 @@
 | B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **fait** le 2026-12-19 (sans migration, branche `feature/b55-jetons-pin-setup`) : avec `confiance` = true, `access_token`, `refresh_token`, `expires_in`, `refresh_expires_in`, `token_type`, `session_state`, `scope` (noms de `/login-pin`) ; absents sinon |
 | B57 | Moyens de paiement des cotisations et de réception du jackpot, choisis par le gestionnaire ; frais des opérateurs | Créer, Payer, Encaisser, Remise, Réglages | P1 — lots 1, 2 et 3 **faits** (V050, V051, V052, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.6) |
 | B58 | Retours du front pour FR39 : moyens de paiement dans `/me/summary`, simulation publique des frais, somme versée dans `/me/jackpots`, schémas OpenAPI dédoublonnés | Payer, Je cotise, Mes jackpots, assistant de création | P1 — **fait** le 2026-12-12 (sans migration, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.7) |
-| B59 | Audit P0 de fiabilité (cotisation, jackpot, retraits, WhatsApp, journaux) : diagnostic `Docs/diagnostic/2026-12-audit-p0-fiabilite.md` | — (backend) | R1–R4 **faits** (2026-12-19, branche `fix/b59-r1-r4-fiabilite`, sans migration) ; R7b fait (branche `fix/rappels-reservation-doublon`) ; R5, R6–R7 (journal des envois), R8–R12 **à arbitrer** (voir 7.8) |
+| B59 | Audit P0 de fiabilité (cotisation, jackpot, retraits, WhatsApp, journaux) : diagnostic `Docs/diagnostic/2026-12-audit-p0-fiabilite.md` | — (backend) | R1–R4 **faits** (branche `fix/b59-r1-r4-fiabilite`, voir 7.8), R7b fait (branche `fix/rappels-reservation-doublon`), R8–R10 **faits** (branche `fix/b59-r8-r10-fiabilite`, voir 7.9), tous sans migration ; R5–R7 (envoi après commit, journal des envois) **décidés le 2026-12-20, à faire** ; R11–R12 à arbitrer |
 | B56 | Règles d'abandon déclarées à la création : remboursement à la clôture ou immédiat, commission de retrait, tour de remboursement en rotative | Créer, Réglages, Membres, Retraits, Clôture | P1 — **spécifié** (2026-11-28, voir 7.4) ; `regleRetrait` figée hors BROUILLON **faite** (branche `feature/b41-lot2-affichage-reprise`) ; lots 1 et 2 **à faire** |
-| B59 | Audit P0 de fiabilité : checklist par parcours critique (WhatsApp/OpenWA, paiements manuels, jackpot, commissions, retraits, journaux) — tests existants, cas limites, détection et traçage des échecs d'envoi (aucun journal des envois OpenWA aujourd'hui) | — (fiabilité) | **P0** — à faire (semaine du 2026-12-21) |
 
 ---
 
@@ -1177,3 +1176,12 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 - **R4 — fait** : saisie, demande, acceptation, remise, refus et annulation de retrait prennent le verrou de la tontine : un double clic ne crée plus deux retraits, et des partiels simultanés ne dépassent plus le solde (`RETRAIT_SOLDE_INSUFFISANT`).
 - Tests : `MessagerieServicesTest` (journaux, délai, masquage), IT `ConcurrenceIT` (4 tirages simultanés → 1 ; 5 retraits de 3 000 F sur 10 000 F → 3) — les deux échouent sans les verrous (vérifié).
 - **Restent à arbitrer** : R5 (envoi WhatsApp après le commit), R6–R7 (journal des envois), R8–R12 ; R10 (numéros en clair dans les journaux de l'authentification) n'est pas couvert par R1.
+
+### 7.9 Fiabilité, suite (B59 : R8, R9, R10, fait le 2026-12-19)
+
+Branche `fix/b59-r8-r10-fiabilite`, sans migration ni dépendance. R7b était déjà fait (branche `fix/rappels-reservation-doublon`).
+- **R8** : une requête rejouée (double clic, réseau qui renvoie) bloquée par un index unique reçoit **409** au lieu de 500 : `COTISATION_ALREADY_EXISTS`, `RETRAIT_DEJA_EN_COURS`, `DEMANDE_DEJA_EN_ATTENTE`, `PRIORITE_DEJA_ACTIVE`, `MEMBER_ALREADY_IN_TONTINE`, `COMMISSION_ALREADY_EXISTS`, `PHONE_ALREADY_USED` selon l'index, sinon `CONFLICT`. Rien ne change pour le front (mêmes codes qu'avant, au lieu d'un 500 aléatoire).
+- **R9** : valider, refuser ou corriger une cotisation prend le verrou de la tontine : deux gestionnaires (ou un double clic) ne valident plus deux fois la même cotisation (le second reçoit `COTISATION_NOT_PENDING`) ; plus de notification doublée ni de régularisation calculée deux fois.
+- **R10** : numéros et e-mails masqués dans tous les journaux (authentification, OTP, changement de numéro, pré-inscription, échecs d'envoi, bootstrap, gagnants, distribution) ; WhatsApp et SMS : faits avec R1.
+- Tests : `ContraintesEnBaseTest`, `MasquageTest`, IT `FiabiliteCotisationIT` (5 déclarations simultanées → 1 créée et 4 × 409 ; 4 validations simultanées → 1 ; aucun numéro dans les journaux d'une inscription et d'un ajout de membre) — R8 et R9 échouent sans les correctifs (vérifié : 500, 4 validations).
+

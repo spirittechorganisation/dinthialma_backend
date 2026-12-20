@@ -50,14 +50,15 @@ public class PasswordResetServiceImpl implements PasswordResetService {
   @Transactional
   public void sendForgotPasswordOtp(SendOtpRequest request) throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone().trim());
-    log.debug("Demande OTP reset mot de passe pour : {}", phone);
+    log.debug("Demande OTP reset mot de passe pour : {}", PhoneUtils.masquer(phone));
 
     // Limite d'envoi appliquée avant le test d'existence : même réponse pour un numéro inconnu
     otpGarde.autoriserEnvoi(phone, Constants.OtpPurpose.RESET_PASSWORD);
 
     // Anti-énumération : ne jamais révéler si le numéro existe
     if (!userRepository.existsByPhone(phone)) {
-      log.debug("Numéro {} inconnu – réponse silencieuse (anti-énumération)", phone);
+      log.debug(
+          "Numéro {} inconnu – réponse silencieuse (anti-énumération)", PhoneUtils.masquer(phone));
       return; // HTTP 200 côté contrôleur, pas d'erreur
     }
 
@@ -84,7 +85,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
     otpVerificationRepository.save(otp);
     whatsappService.sendOtp(phone, code);
-    log.info("OTP reset mot de passe envoyé au numéro : {}", phone);
+    log.info("OTP reset mot de passe envoyé au numéro : {}", PhoneUtils.masquer(phone));
   }
 
   // ─── Étape 2 : Vérification OTP ───────────────────────────────────
@@ -93,7 +94,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
   @Transactional
   public void verifyForgotPasswordOtp(VerifyOtpRequest request) throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone().trim());
-    log.debug("Vérification OTP reset mot de passe pour : {}", phone);
+    log.debug("Vérification OTP reset mot de passe pour : {}", PhoneUtils.masquer(phone));
 
     OtpVerification otp =
         otpVerificationRepository
@@ -105,19 +106,19 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                         ResponseMessageConstants.AUTH_OTP_INVALID, ErrorCode.OTP_INVALID));
 
     if (otp.isExpired()) {
-      log.warn("OTP reset mot de passe expiré pour : {}", phone);
+      log.warn("OTP reset mot de passe expiré pour : {}", PhoneUtils.masquer(phone));
       throw new BadRequestException(
           ResponseMessageConstants.AUTH_OTP_INVALID, ErrorCode.OTP_EXPIRED);
     }
 
     if (!otp.getCode().equals(request.getCode())) {
-      log.warn("Code OTP reset mot de passe incorrect pour : {}", phone);
+      log.warn("Code OTP reset mot de passe incorrect pour : {}", PhoneUtils.masquer(phone));
       throw OtpGardeService.erreurCodeFaux(otpGarde.enregistrerEchec(otp));
     }
 
     otp.setVerified(true);
     otpVerificationRepository.save(otp);
-    log.info("OTP reset mot de passe vérifié pour : {}", phone);
+    log.info("OTP reset mot de passe vérifié pour : {}", PhoneUtils.masquer(phone));
   }
 
   // ─── Étape 3 : Reset du mot de passe ──────────────────────────────
@@ -126,7 +127,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
   @Transactional
   public void resetPassword(ResetPasswordByPhoneRequest request) throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone().trim());
-    log.debug("Reset mot de passe pour : {}", phone);
+    log.debug("Reset mot de passe pour : {}", PhoneUtils.masquer(phone));
 
     // Vérifier que l'OTP a été validé (vérifié + pas consommé)
     OtpVerification otp =

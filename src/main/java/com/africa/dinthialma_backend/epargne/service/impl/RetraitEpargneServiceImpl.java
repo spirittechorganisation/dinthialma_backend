@@ -13,6 +13,7 @@ import com.africa.dinthialma_backend.common.security.AccessControl;
 import com.africa.dinthialma_backend.common.util.CsvExport;
 import com.africa.dinthialma_backend.common.util.CsvWriter;
 import com.africa.dinthialma_backend.common.util.FichierExport;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.contribution.codeList.CotisationStatut;
 import com.africa.dinthialma_backend.contribution.repository.CotisationRepository;
 import com.africa.dinthialma_backend.contribution.service.interfaces.RepriseService;
@@ -464,7 +465,8 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
     try {
       envoi.accept(phone);
     } catch (RuntimeException e) {
-      log.warn("Notif WA retrait non envoyée pour {} : {}", phone, e.getMessage());
+      log.warn(
+          "Notif WA retrait non envoyée pour {} : {}", PhoneUtils.masquer(phone), e.getMessage());
     }
   }
 
@@ -569,7 +571,10 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
             montant.toPlainString(),
             soldeRestant.toPlainString());
       } catch (RuntimeException e) {
-        log.warn("Notif WA retrait non envoyée pour {} : {}", user.getPhone(), e.getMessage());
+        log.warn(
+            "Notif WA retrait non envoyée pour {} : {}",
+            PhoneUtils.masquer(user.getPhone()),
+            e.getMessage());
       }
     }
   }
