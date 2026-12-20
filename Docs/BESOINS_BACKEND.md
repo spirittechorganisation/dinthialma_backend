@@ -61,7 +61,7 @@
 | B47 | Pas de paiement sur un sous-cycle événementiel pas encore commencé | Payer, Encaisser | P1 — fait (2026-11-21, branche `fix/b43-b46-distribution-cloture`) |
 | B48 | Récapitulatifs cohérents avec la distribution : membres SORTI qui ont cotisé | Récap tour, Total par membre | P1 — fait (2026-11-21, branche `feature/b48-recap-inclure-sortis`) |
 | B49 | Saisie groupée des encaissements : une ligne par membre, un seul envoi (suite de FR23, épargne journalière) | Encaisser | **à faire** (priorité à confirmer) |
-| B50 | Mise à jour du `CLAUDE.md` du backend : codes d'erreur ajoutés depuis B43, règles B43 à B48, `?inclureSortis` (déjà dans Swagger, absent de `CLAUDE.md`) | — (documentation) | P1 — **à faire** (moins d'une demi-journée) |
+| B50 | Mise à jour du `CLAUDE.md` du backend : codes d'erreur ajoutés depuis B43, règles B43 à B48, `?inclureSortis` (déjà dans Swagger, absent de `CLAUDE.md`) | — (documentation) | P1 — **fait** (2026-12-19, branche `docs/b50-claude-md`) |
 | B51 | Répartition finale relisible (FR23) : `GET /distribution`, dans le cycle et la clôture forcée | Distribution, Fiche, Clôture | P1 — **fait** (2026-11-23, dans `main`, à mettre en production) |
 | B52 | Note dans le fil d'activité (amélioration de confort) | Historique, Accueil (fil) | P2 — **gelée** (2026-12-19) |
 | B53 | Session longue par appareil de confiance (jeton hors ligne, PIN par appareil) | Connexion, Code secret, Paramètres | P1 — **fait** (V046, dans `main`, à mettre en production) |
