@@ -50,7 +50,7 @@
 | `/forgot-password/send-otp` | POST | ✅ | – | – | – | – | anti-énumération |
 | `/forgot-password/verify-otp` | POST | ✅ | – | – | – | – | |
 | `/forgot-password/reset` | POST | ✅ | – | – | – | – | |
-| `/pin/setup` | POST | ❌ | ✅ | ✅ | ✅ | ✅ | 🔒 JWT requis ; `motDePasse` + `appareilId` + `clientType` facultatifs (B53) → appareil de confiance, réponse `{confiance}` |
+| `/pin/setup` | POST | ❌ | ✅ | ✅ | ✅ | ✅ | 🔒 JWT requis ; `motDePasse` + `appareilId` + `clientType` facultatifs (B53) → appareil de confiance, réponse `{confiance}` ; B55 : si `confiance`, jetons de la session hors ligne à plat comme `/login-pin` (le front les garde, pas de reconnexion par PIN) |
 | `/login-pin` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | session de **cet** appareil (`appareilId`, B53), aucun repli ; refus Keycloak ou pas de session → `PIN_SESSION_EXPIRED` ; 5 échecs → `PIN_LOCKED` 15 min ; 10 cumulés → `PIN_DISABLED` (SE07) |
 | `/pin/reset/send-otp` | POST | ✅ | – | – | – | – | |
 | `/pin/reset/verify-otp` | POST | ✅ | – | – | – | – | |
@@ -75,13 +75,13 @@
 
 | Endpoint | Méthode | USER | MEMBER | ADMIN | SUPER_ADMIN | Notes |
 |----------|---------|------|--------|-------|-------------|-------|
-| `/` | POST | ✅ | ✅ | ✅ | ✅ | 🔒 tout auth peut créer → devient ADMIN ; `commissions` optionnelles enregistrées dans la même transaction (B30 : une refusée = rien créé) ; rythme `rythmeIntervalle`/`rythmeUnite`/`jourEcheance`/`heureEcheance`/`rappels` ou `frequence` (B26) ; `cotisationsParTour` ou `jackpotVise` (brut) + `declenchementJackpot` (B32, ROTATIVE ; BROUILLON seulement) ; `modeRemise` (B33, défaut `DISPONIBLE`) ; `moyensPaiement` et `moyensRemise` (B57, CASH / WAVE / ORANGE_MONEY, les trois par défaut) + `numeroWave` / `numeroOrangeMoney` (défaut : téléphone du gestionnaire) ; réponse : `montantAEnvoyer` par moyen (OM + 0,8 % arrondi au franc supérieur, absent si montant libre), numéros visibles des seuls membres et du gestionnaire |
+| `/` | POST | ✅ | ✅ | ✅ | ✅ | 🔒 tout auth peut créer → devient ADMIN ; `dateDebut` passée (heure de Dakar) → 400 `DATE_DEBUT_PASSEE` (B46) ; `commissions` optionnelles enregistrées dans la même transaction (B30 : une refusée = rien créé) ; rythme `rythmeIntervalle`/`rythmeUnite`/`jourEcheance`/`heureEcheance`/`rappels` ou `frequence` (B26) ; `cotisationsParTour` ou `jackpotVise` (brut) + `declenchementJackpot` (B32, ROTATIVE ; BROUILLON seulement) ; `modeRemise` (B33, défaut `DISPONIBLE`) ; `moyensPaiement` et `moyensRemise` (B57, CASH / WAVE / ORANGE_MONEY, les trois par défaut) + `numeroWave` / `numeroOrangeMoney` (défaut : téléphone du gestionnaire) ; réponse : `montantAEnvoyer` par moyen (OM + 0,8 % arrondi au franc supérieur, absent si montant libre), numéros visibles des seuls membres et du gestionnaire |
 | `/simulation` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 calendrier simulé (B26), sans effet en base : `nombreTours`, `premiereEcheance`, `derniereEcheance`, `echeances` (400 max) ; mêmes paramètres que la création ; B32 : `cotisationsParTour` ou `jackpotVise` + `montant` → `cotisationsParTour`, `jackpotParTour`, `tours[]` avec leurs échéances |
 | `/` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 SUPER_ADMIN voit tout ; autres voient les leurs ; `?role=GERE\|COTISE` ; chaque tontine porte `monRole`, `monMembreId`, `monStatutMembre` |
 | `/{id}` | GET | ❌ | ✅¹ | ✅² | ✅ | 🔒 ¹membre de la tontine ²créateur |
-| `/{id}` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 BROUILLON seulement |
+| `/{id}` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 BROUILLON seulement ; `dateDebut` passée → `DATE_DEBUT_PASSEE` (B46) |
 | `/{id}` | DELETE | ❌ | ❌ | ✅² | ✅ | 🔒 soft delete, BROUILLON seulement |
-| `/{id}/activer` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 BROUILLON/SUSPENDUE → ACTIVE |
+| `/{id}/activer` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 BROUILLON/SUSPENDUE → ACTIVE ; activation qui génère les tours (événementielle, rotative AUTOMATIQUE) avec une `dateDebut` passée → `DATE_DEBUT_PASSEE`, sans décalage automatique (B46) ; réactivation d'une SUSPENDUE et rotative MANUEL non concernées |
 | `/{id}/suspendre` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 ACTIVE → SUSPENDUE |
 | `/{id}/cloturer` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 ACTIVE/SUSPENDUE → TERMINEE (B33), irréversible ; points en suspens (tours non remis, gagnants à désigner, retards, compléments, paiements à valider) → 409 `TONTINE_CLOTURE_A_CONFIRMER` avec le détail dans `data`, puis corps `forcer: true` ; BROUILLON ou déjà TERMINEE → 400 `TONTINE_NON_CLOTURABLE` ; membres actifs notifiés (`TONTINE_CLOTUREE`) |
 | `/{id}/ordre-beneficiaire` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 ROTATIVE BROUILLON/ACTIVE/SUSPENDUE ; effet à la prochaine clôture ; vers ROTATION/ALEATOIRE refusé si un tour attend ses gagnants (409 `DESIGNATION_EN_ATTENTE`) ; membres actifs notifiés (`ORDRE_BENEFICIAIRE_MODIFIE`) |
@@ -106,13 +106,13 @@
 |----------|---------|------|--------|-------|-------------|-------|
 | `/` | GET | ❌ | ✅¹ | ✅² | ✅ | 🔒 ¹MEMBER voit les siennes seulement ; filtres `?cycleId=`, `?membreId=` (admin uniquement, ignoré pour MEMBER), `?statut=` (multi) et `?q=` (nom, téléphone, référence) — filtre tontine toujours appliqué |
 | `/{id}` | GET | ❌ | ✅¹ | ✅² | ✅ | 🔒 |
-| `/` | POST | ❌ | ✅¹ | ❌ | ✅ | 🔒 le cotisant enregistre son paiement ; B32 : `echeanceId` facultatif (défaut = échéance courante), une cotisation active par membre **et par échéance** (409), échéance future → `ECHEANCE_NON_OUVERTE`, inconnue → 404 `ECHEANCE_INTROUVABLE`, échéance passée = régularisation ; B33 : accepté aussi sur un tour TERMINE (sans `echeanceId` = première échéance impayée du membre), tour EN_ATTENTE → `NO_CYCLE_IN_PROGRESS`, événementielle après distribution finale → `REGULARISATION_IMPOSSIBLE` |
-| `/admin` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 saisie admin pour n'importe quel membre (y compris PRE_ENROLLED), créée directement VALIDE ; `datePaiement` optionnelle (≤ maintenant, ≥ début du tour) pour la ponctualité ; `echeanceId` et tour TERMINE comme la déclaration (B32, B33) |
+| `/` | POST | ❌ | ✅¹ | ❌ | ✅ | 🔒 le cotisant enregistre son paiement ; B32 : `echeanceId` facultatif (défaut = échéance courante), une cotisation active par membre **et par échéance** (409), échéance future → `ECHEANCE_NON_OUVERTE` (B47 : aussi sous-cycle **événementiel** dont la `dateDebut` n'est pas atteinte ; rotative : paiement d'avance permis), inconnue → 404 `ECHEANCE_INTROUVABLE`, échéance passée = régularisation ; B33 : accepté aussi sur un tour TERMINE (sans `echeanceId` = première échéance impayée du membre), tour EN_ATTENTE → `NO_CYCLE_IN_PROGRESS`, événementielle après distribution finale → `REGULARISATION_IMPOSSIBLE` ; membre SORTI ou SUSPENDU → 400 `MEMBRE_INACTIF` (B44) |
+| `/admin` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 saisie admin pour n'importe quel membre (y compris PRE_ENROLLED), créée directement VALIDE ; `datePaiement` optionnelle (≤ maintenant, ≥ début du tour) pour la ponctualité ; `echeanceId`, tour TERMINE, `ECHEANCE_NON_OUVERTE` et `MEMBRE_INACTIF` comme la déclaration (B32, B33, B44, B47) |
 | `/{id}` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 correction (champs non-null) : EN_ATTENTE, EN_RETARD (B33), ou VALIDE sur un cycle EN_COURS ; refusé si REFUSE ou VALIDE sur un cycle TERMINE |
 | `/{id}/valider` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 EN_ATTENTE ou EN_RETARD (B33) → VALIDE ; B32 : en `TOUS_PAYES`, la validation qui complète le tour le clôture (AUTOMATIQUE) ou notifie `JACKPOT_PRET` (MANUEL) — idem `/admin` |
 | `/{id}/refuser` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 EN_ATTENTE ou EN_RETARD (B33) → REFUSE, `motif` obligatoire ; notifie le membre (`COTISATION_REFUSEE`) ; le membre peut redéclarer sur le même cycle |
-| `/recap/{cycleId}` | GET | ❌ | ❌ | ✅² | ✅ | 🔒 statut de cotisation par membre pour un cycle (pageable, SORTI exclus) ; B32 : champs sur l'échéance de référence (`?echeanceId=`, défaut courante) + `nombreEcheances`, `echeancesDues`, `echeancesPayees`, `echeances[]` |
-| `/recap-total` | GET | ❌ | ❌ | ✅² | ✅ | 🔒 total VALIDÉ cumulé par membre, tous cycles (pageable, SORTI exclus) |
+| `/recap/{cycleId}` | GET | ❌ | ❌ | ✅² | ✅ | 🔒 statut de cotisation par membre pour un cycle (pageable, SORTI exclus sauf `?inclureSortis=true` : SORTI ayant une cotisation EN_ATTENTE / VALIDE / EN_RETARD sur ce tour, B48 ; retirés toujours exclus) ; B32 : champs sur l'échéance de référence (`?echeanceId=`, défaut courante) + `nombreEcheances`, `echeancesDues`, `echeancesPayees`, `echeances[]` |
+| `/recap-total` | GET | ❌ | ❌ | ✅² | ✅ | 🔒 total VALIDÉ cumulé par membre, tous cycles (pageable, SORTI exclus sauf `?inclureSortis=true` : SORTI ayant au moins une cotisation VALIDE, B48 ; retirés toujours exclus) |
 
 ### 🔄 Cycles (`/v1/tontines/{tontineId}/cycles`)
 
@@ -124,7 +124,7 @@
 | `/proposition` | GET | ❌ | ❌ | ✅² | ✅ | 🔒 ROTATIVE MANUEL : tour proposé selon le rythme et `cotisationsParTour` (`?dateDebut=`, défaut aujourd'hui) : `dateFin`, `nombreEcheances`, `echeances` ; sans effet en base (B32) |
 | `/` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 mode MANUEL uniquement ; un autre tour EN_COURS → `CYCLE_ALREADY_IN_PROGRESS` en `A_LA_REMISE`, en `A_LA_DATE` seulement si `dateDebut` ≤ fin du dernier tour EN_COURS (B33 lot 3) ; `dateFin` facultative (absente = les N échéances du rythme ; choisie = échéances jusqu'à cette date, la dernière ramenée dessus ; reliquat de moins d'une demi-période fusionné dans l'échéance précédente, B26/B32) |
 | `/{cycleId}/remise/apercu` | GET | ❌ | ❌ | ✅² | ✅ | 🔒 aperçu avant remise (B33), tour EN_COURS d'une ROTATIVE, sans effet en base : `jackpotPrevu`, `collecte`, `manquant`, `retardataires[]`, `options[]` (une par `modeRemise` : `possible`, `montantNet`, `montantBeneficiaire`, `commission`, `avanceGestionnaire`, `resteARecevoir`, `montantARecuperer`) ; B57 : `moyensRemise[]` (`moyen`, `montantBrut`, `frais`, `montantVerse`, `fraisRetraitMembre`) sur la part d'un gagnant |
-| `/{cycleId}/cloturer` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 EN_COURS → TERMINE, calcul jackpot + commissions ; B33 : corps facultatif `modeRemise` (défaut = réglage de la tontine) ; `ATTENDRE` avec un manque → 409 `REMISE_JACKPOT_INCOMPLETE` ; `CAISSE`, ou `AVANCE_COMMISSION` que la commission ne couvre pas → 400 `MODE_REMISE_INDISPONIBLE` |
+| `/{cycleId}/cloturer` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 EN_COURS → TERMINE, calcul jackpot + commissions ; B33 : corps facultatif `modeRemise` (défaut = réglage de la tontine) ; `ATTENDRE` avec un manque → 409 `REMISE_JACKPOT_INCOMPLETE` ; `CAISSE`, ou `AVANCE_COMMISSION` que la commission ne couvre pas → 400 `MODE_REMISE_INDISPONIBLE` ; B45 (heure de Dakar) : `dateDebut` pas atteinte → 400 `TOUR_NON_COMMENCE` (sauf rotative dont tous les membres actifs ont payé tout le tour) ; dernier sous-cycle événementiel avant sa `dateFin` → 400 `CLOTURE_FINALE_PREMATUREE` (fin anticipée : `PUT /tontines/{id}/cloturer` + `forcer`) |
 | `/{cycleId}/beneficiaire` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 ordreBeneficiaire MANUEL ou HYBRIDE + cycle TERMINE sans gagnant ; `membreIds` vide = tirage aléatoire de `nombreGagnants` (priorités accordées servies d'abord) ; refuse doublons, membres non ACTIF et membres `aRecuJackpot` |
 | `/{cycleId}/gagnants/{membreId}/moyen-remise` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 change le moyen de réception d'un gagnant après la remise (B57) : frais recalculés sur le reçu, `montantVerse` mis à jour ; gagnants : `moyenRemise`, `fraisRemise`, `montantVerse` (Wave : 1 % plafonné retiré ; compléments B33 : mêmes frais) |
 
@@ -142,13 +142,15 @@
 | `/retraits/{retraitId}` | DELETE | ❌ | ✅¹ (sa demande) | ✅² | ✅ | 🔒 → `ANNULE` ; demande en cours : le membre ou le gestionnaire, `{motif}` facultatif ; retrait remis : gestionnaire, `{motif}` obligatoire (`VALIDATION_ERROR`), total annulé = membre plus soldé ; `RETRAIT_NON_ANNULABLE` (déjà annulé, distribution faite, partiel d'un membre soldé) |
 | `/membres/{membreId}/solde` | GET | ❌ | ✅¹ (le sien) | ✅² | ✅ | 🔒 `totalCotiseValide`, `totalRetire`, `solde`, `soldeLe` ; B57 : `moyenRemise` (par défaut), `moyensRemise[]` (brut, frais, versé pour tout le solde) |
 
-### 📒 Reprise d'une tontine commencée (`/v1/tontines/{tontineId}/reprise`, B41 lot 1)
+### 📒 Reprise d'une tontine commencée (`/v1/tontines/{tontineId}/reprise`, B41 lots 1 et 3)
 
 | Endpoint | Méthode | USER | MEMBER | ADMIN | SUPER_ADMIN | Notes |
 |----------|---------|------|--------|-------|-------------|-------|
-| `/` | GET | ❌ | ✅¹ (le sien + total) | ✅² | ✅ | 🔒 `statut` AUCUNE \| OUVERTE \| FIGEE, `dateDebutReelle`, `figeeLe`, `cycleId` (tour n° 0), `total`, `soldes[]` |
-| `/` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 `{dateDebutReelle, soldes:[{membreId, montant, note}]}` remplace l'ensemble (créé / modifié / retiré, audité, aucune notification) ; événementielle non terminée (`REPRISE_NON_AUTORISEE`), pas figée (`REPRISE_FIGEE`), cahier avant `dateDebut` sans limite (`REPRISE_DATE_INVALIDE`), francs entiers |
-| `/figer` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 plus modifiable, `SOLDE_DEPART` à chaque membre (in-app + WhatsApp `JACKPOT`) ; sans effet si déjà figée ; gel automatique au premier retrait et à la distribution finale |
+| `/` | GET | ❌ | ✅¹ (le sien + total) | ✅² | ✅ | 🔒 `statut` AUCUNE \| OUVERTE \| FIGEE, `dateDebutReelle`, `figeeLe`, `cycleId` (tour n° 0), `total`, `soldes[]` ; lot 3 : `mode` SOLDES \| IMPORT, `nombreLignes`, par membre `nombreLignes`, `premiereDate`, `derniereDate` (un import : un solde par membre, total de ses versements) |
+| `/` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 `{dateDebutReelle, soldes:[{membreId, montant, note}]}` remplace l'ensemble (créé / modifié / retiré, audité, aucune notification) ; événementielle non terminée (`REPRISE_NON_AUTORISEE`), pas figée (`REPRISE_FIGEE`), cahier avant `dateDebut` sans limite (`REPRISE_DATE_INVALIDE`), francs entiers ; cahier importé → 409 `REPRISE_DEJA_SAISIE` |
+| `/import` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 lot 3, multipart `fichier` (CSV `telephone;date;montant;note`, 1 Mo / 10 000 lignes, sinon 413 `FICHIER_TROP_VOLUMINEUX`) ; tout ou rien : une ligne rejetée → 400 `REPRISE_IMPORT_REJETE`, rapport par ligne (`motif` `MotifRejetCahier`) dans `data` ; `?simulation=true` : rapport sans écriture ; soldes ou import déjà présents → 409 `REPRISE_DEJA_SAISIE` (`data.mode`) ; fichier inexploitable → `REPRISE_FICHIER_INVALIDE` ; aucune notification |
+| `/import` | DELETE | ❌ | ❌ | ✅² | ✅ | 🔒 retire tous les versements importés (audité) tant que non figée ; sans effet sans import |
+| `/figer` | POST | ❌ | ❌ | ✅² | ✅ | 🔒 plus modifiable, `SOLDE_DEPART` à chaque membre (un message par membre, son total) (in-app + WhatsApp `JACKPOT`) ; sans effet si déjà figée ; gel automatique au premier retrait et à la distribution finale |
 
 ### 🙏 Priorités de jackpot (`/v1/tontines/{tontineId}/priorites`)
 
@@ -184,6 +186,7 @@
 | `/dashboard/users/{id}/enable` | POST | ❌ | ✅ | Réactiver un compte |
 | `/dashboard/users/{id}/roles` | PUT | ❌ | ✅ | Modifier les rôles |
 | `/dashboard/contributions` | GET | ❌ | ✅ | Toutes cotisations (pageable, filtres cumulables `?statut=` `?tontineId=`) |
+| `/envois` | GET | ❌ | ✅ | Journal des envois WhatsApp / SMS (B59, R6) : pageable (tri `createdAt` DESC), filtres `?statut=` (multi : ENVOYE \| ECHEC \| IGNORE \| SIMULE), `?canal=`, `?famille=`, `?userId=` ou `?telephone=` (inconnu = vide), `?du=&au=` inclus ; numéro masqué, jamais le texte ; 90 jours |
 | `/my-dashboard` | GET | ✅ | ✅ | Métriques de l'admin pour ses tontines (`tontines` = `PagedModel`) + agrégats globaux : `nombreTontinesGerees`, `montantTotalValide`, `totalMembres`, `totalCotisationsEnAttente/EnRetard`, `totalDemandesEnAttente`, `totalCollecteToursEnCours`, `totalAttenduToursEnCours` ; par tontine : `gagnantsADesigner`, `demandesEnAttente`, `prioritesEnAttente`, `retraitsEnAttente` (B42 lot 2), `toursARemettre` (tours EN_COURS antérieurs au tour en cours, B33 lot 3) + `cycleEnCours` (le plus récent des tours EN_COURS ; `montantCollecte`, `montantEnAttente`, `montantAttendu` = `montantJackpotPrevu` sur le tour complet, `tousPayes`, `nombreEcheances`, `numeroEcheanceCourante`, `membresAyantPaye` / `membresEnAttente` sur l'échéance courante, `membresActifs`) (B32) |
 
 ### 🙋 Mon espace (`/v1/me`)
@@ -311,15 +314,15 @@ src/main/java/com/africa/dinthialma_backend/
 │       ├── interfaces/ CotisationService, SuiviTourService, RepriseService
 │       └── impl/       CotisationServiceImpl, SuiviTourServiceImpl, RepriseServiceImpl
 ├── notification/   ✅ SMS (LAfricaMobile) + notifications in-app
-│   ├── codeList/       NotificationType (33 valeurs)
-│   ├── controller/     NotificationController
-│   ├── dto/            NotificationResponse
-│   ├── entity/         UserNotification
-│   ├── repository/     NotificationRepository
+│   ├── codeList/       NotificationType (33 valeurs), CanalEnvoi, StatutEnvoi, TypeMessage, StatutRappel
+│   ├── controller/     NotificationController, EnvoiMessageController (B59)
+│   ├── dto/            NotificationResponse, EnvoiMessageResponse, FiltresEnvois
+│   ├── entity/         UserNotification, RappelEnvoye, EnvoiMessage (B59)
+│   ├── repository/     NotificationRepository, RappelEnvoyeRepository, EnvoiMessageRepository
 │   └── service/
-│       ├── interfaces/ NotificationService
-│       ├── impl/       NotificationServiceImpl
-│       └── (directs)   SmsService, WhatsappService, SchedulerService
+│       ├── interfaces/ NotificationService, JournalEnvois, EnvoiMessageService
+│       ├── impl/       NotificationServiceImpl, JournalEnvoisImpl, EnvoiMessageServiceImpl
+│       └── (directs)   SmsService, WhatsappService, SchedulerService, RappelsEcheanceService, JournalRappels
 ├── me/             ✅ Vues transverses de l'utilisateur connecté (/v1/me, /v1/qr)
 │   ├── codeList/       StatutCotisationDue, ModeActivite, TypeActivite
 │   ├── controller/     MeController, QrController, CompteController
@@ -448,6 +451,18 @@ avec `CsvExport.reponse(fichier)`.
   (`A_TEMPS` | `EN_RETARD` | `NON_DECLAREE`) : `datePaiement` sinon `createdAt`, comparée à
   l'échéance du tour (fin du jour `dateFin` en attendant B26) ; une cotisation REFUSE ne compte pas.
 - **JPQL** : pas de `SELECT DISTINCT` dans les repositories — PostgreSQL gère la déduplication nativement
+- **Requête en double** (B59, R8) : une contrainte d'unicité violée en base donne **409**, jamais 500
+  (`ApiExceptionHandler`, `DataIntegrityViolationException`) ; code métier pour les index connus (table
+  `CONTRAINTES` : `uq_cot_echeance_membre_actif` → `COTISATION_ALREADY_EXISTS`, `uq_retrait_en_cours_membre` →
+  `RETRAIT_DEJA_EN_COURS`…), sinon `CONFLICT`. Tout nouvel index unique métier y est ajouté.
+- **Écritures concurrentes sur une cotisation** (B59, R9) : valider, refuser et corriger prennent
+  `TontineRepository.verrouiller` avant de relire la cotisation (même ordre que la remise : tontine puis cotisations).
+- **Notifications in-app** (B59, R11) : `notify()` rejoint la transaction de l'appelant ; il ne doit jamais faire échouer
+  l'opération métier. Destinataire ou type absent : ignoré **sans appel au repository** (une exception levée par un
+  repository marque la transaction « rollback-only », même attrapée) ; titre et corps ramenés à leur colonne (200 / 500,
+  « … ») pour qu'aucune erreur n'apparaisse au commit.
+- **Journaux** (B59, R10) : jamais de numéro ni d'e-mail en clair, à tout niveau : `PhoneUtils.masquer(phone)`
+  (`221*******01`) ou `Masquage.identifiant(identifiant)` (numéro ou e-mail : `a***@exemple.sn`).
 
 ### Pagination — pattern standard
 
@@ -642,7 +657,9 @@ obligatoire** : sans Docker démarré, le build échoue (les `*IT` ne sont jamai
 
 | V052 | `moyens_remise_epargne.sql` | B57 lot 3 : `distributions_evenementielles.moyen_remise`, `frais_remise`, `montant_verse` ; `retraits_epargne.frais_remise`, `montant_verse` (vides avant V052) |
 
-Prochaine version disponible : **V053**
+| V053 | `journal_envois_messages.sql` | B59 R6–R7 : table `envois_messages` (canal, famille, type, user_id, tontine_id, statut, erreur, duree_ms ; ni texte ni numéro ; purge 90 jours) ; `rappels_envoyes.statut`, `tentatives` (reprise ENVOYE, 1) |
+
+Prochaine version disponible : **V054**
 
 ---
 
@@ -879,9 +896,9 @@ cd docker && docker compose up -d
 | `KEYCLOAK_CLIENT_SECRET` | – | **Requis** |
 | `KEYCLOAK_ADMIN_USER` | `admin` | Admin realm master (KeycloakClientConfig) |
 | `KEYCLOAK_ADMIN_PASSWORD` | `admin` | Admin realm master |
-| `BOOTSTRAP_ENABLED` | `true` | Créer SUPER_ADMIN au 1er démarrage |
+| `BOOTSTRAP_ENABLED` | `true` | Créer SUPER_ADMIN au 1er démarrage ; profil `docker` : refusé si `BOOTSTRAP_SUPER_ADMIN_PASSWORD` est vide ou `password123` (B59, R12) |
 | `BOOTSTRAP_SUPER_ADMIN_PHONE` | `221783703310` | Sans le `+` |
-| `TOKEN_ENCRYPTION_KEY` | *(dev default)* | Clé AES-256 pour refresh tokens |
+| `TOKEN_ENCRYPTION_KEY` | *(dev default)* | Clé AES-256 pour refresh tokens ; profil `docker` (production) : le backend **refuse de démarrer** si elle est vide, égale à la clé de développement ou de moins de 32 caractères (`GardeSecretsProduction`, B59, R12) ; la changer déconnecte les appareils de confiance (B53) |
 | `OPENWA_CATEGORIES` | `OTP,INVITATION,JACKPOT` | Familles de messages WhatsApp réellement envoyées (voir ci-dessous) |
 | `SCHEDULING_POOL_SIZE` | `4` | Fils des tâches planifiées (`@Scheduled`) : une tâche lente ne retarde pas les autres |
 
@@ -901,6 +918,27 @@ autres sont ignorées sans erreur. Les notifications in-app ne sont jamais filtr
 Tout réactiver : `OPENWA_CATEGORIES=OTP,INVITATION,JACKPOT,COTISATION,RAPPEL`. Tout nouveau message
 WhatsApp passe par une méthode de `WhatsappService` rattachée à une famille (`sendCotisation`,
 `sendRappelEcheance`…), jamais par `send(phone, message)` directement.
+
+**Journaux et délais (B59, R1–R2)** : un envoi WhatsApp ou SMS ne journalise **ni le texte** (il peut porter un code
+OTP) **ni le numéro en clair** (`PhoneUtils.masquer` : `221*******01`) ; en échec, le type d'exception seulement
+(son message reprend l'URL : numéro, mot de passe LAfricaMobile). Clients HTTP sortants : `ClientsHttp.avecDelais()`
+(connexion 3 s, lecture 10 s), jamais `RestClient.create()`. Le mode mock (`openwa.mock`, `lam.sms.mock`, développement)
+affiche toujours le message complet.
+
+**Après le commit et journal des envois (B59, R5–R7)** :
+- **R5** : tout message WhatsApp / SMS part **après le commit** de la transaction en cours (`ApresCommit`, dans
+  `common/util`), synchrone, dans la même requête ; sans transaction, tout de suite. Opération annulée : rien ne
+  part. Exception : `sendRappelEcheance` part tout de suite et renvoie son `StatutEnvoi` (sa réservation est déjà
+  validée dans sa propre transaction ; l'issue sert à R7).
+- **R6** : chaque essai est écrit dans `envois_messages` (`JournalEnvois`, transaction séparée, n'échoue jamais) :
+  `ENVOYE`, `ECHEC` (type d'exception), `IGNORE` (famille désactivée, ou opération annulée), `SIMULE` (mock). Ni
+  texte ni numéro : l'utilisateur est retrouvé par son numéro. Console : `GET /v1/admin/envois` (SUPER_ADMIN).
+  Purge physique des lignes de plus de 90 jours, chaque nuit à 3h30. `tontine_id` n'est pas encore renseigné.
+- **R7** : un rappel d'échéance WhatsApp en échec (`rappels_envoyes.statut = ECHEC`) est rouvert par la réservation
+  du passage suivant (`ON CONFLICT … DO UPDATE … WHERE statut = 'ECHEC' AND tentatives < 3`), tant que la fenêtre
+  du rappel est ouverte : **3 essais** au plus. In-app : `ENVOYE` dès la réservation.
+- Tout nouveau message WhatsApp passe par une méthode de `WhatsappService` qui porte sa famille **et** son
+  `TypeMessage`.
 
 ---
 
@@ -1058,7 +1096,10 @@ WhatsApp passe par une méthode de `WhatsappService` rattachée à une famille (
   B58 (retours front FR39) : moyens dans /me/summary, simulation publique des frais, moyen et
       versé dans /me/jackpots, schémas OpenAPI dédoublonnés (GagnantCycleInfo, Demande/Refus…),
       data.moyensAcceptes sur tous les MOYEN_REMISE_NON_ACCEPTE                          ✅
-  B42 lot 3 (règles délai/frais, export, activité), B41 lot 3 (import détaillé)        🔲
+  B41 lot 3 : import du cahier détaillé (CSV, tout ou rien, simulation, annulation), sans migration ✅
+  B59 fiabilité : R1–R4, R7b, R8–R10 (verrous, journaux masqués, 409 sur doublon) ; R5–R7 envoi après
+      commit, journal des envois + console, rappels retentés 3 fois (V053)               ✅
+  B42 lot 3 (règles délai/frais, export, activité)                                    🔲
 ```
 
 ---
@@ -1118,7 +1159,7 @@ l'ouverture manuelle et la simulation (`GET /v1/tontines/simulation`).
   `RappelsEcheanceService` (toutes les 5 min, `zone = Africa/Dakar`) lit les **échéances** (pas le « tour en cours »)
   des tours EN_COURS de tontines ACTIVE et prévient les membres actifs sans déclaration retenue (refusée = non
   déclarée). « N h avant » remplace la veille s'il n'est pas encore parti. Anti-doublon : `JournalRappels`
-  réserve une ligne `rappels_envoyes` **avant** l'envoi (index unique, transaction séparée). WhatsApp : pas
+  réserve une ligne `rappels_envoyes` **avant** l'envoi (index unique, transaction séparée), par `INSERT … ON CONFLICT DO NOTHING` : un doublon renvoie false sans exception (une exception rendait la transaction « rollback-only » et arrêtait tout le passage de l'échéance, corrigé le 2026-12-19). WhatsApp : pas
   d'envoi de 21h00 à 8h00, reporté au premier passage autorisé tant que la fenêtre est ouverte ; in-app immédiat.
 - **Fuseau** : la JVM est fixée sur `Africa/Dakar` (bloc statique de `DinthialmaBackendApplication`) ; `Fuseau`
   dans `common/util`.
@@ -1208,6 +1249,9 @@ défaut) et remise automatique à l'échéance (réglage, désactivé par défau
     (réglage, membres, commission modifiés) : pas de recalcul toutes les 5 min. Audit au nom du gestionnaire.
   - **Concurrence** : `TontineRepository.verrouiller` (`SELECT … FOR UPDATE`) au début de toute remise
     (`closeCycle`, remise automatique) et de l'ouverture : une seule à la fois par tontine, entre instances.
+    Aussi (B59, R3–R4) : désignation des gagnants (`selectionnerBeneficiaire`) et toute écriture de retrait
+    (`RetraitEpargneServiceImpl` : saisie, demande, acceptation, remise, refus, annulation) ; verrou pris **avant**
+    les contrôles (tour sans gagnant, solde), pour qu'ils lisent l'état à jour.
 - **Lot 4 — clôture de la tontine** (`ClotureTontineService`, `PUT /v1/tontines/{id}/cloturer`, décisions du
   2026-11-16) : le gestionnaire clôture (ACTIVE ou SUSPENDUE → TERMINEE, irréversible) ; l'app ne clôture
   jamais seule.
@@ -1271,7 +1315,8 @@ Aucune distribution. `montantJackpot` = somme des VALIDE du sous-cycle. Commissi
 Détection automatique : aucun cycle EN_ATTENTE restant.
 
 Calcul `computeFinalDistribution()` :
-1. Somme des cotisations VALIDEES par membre (tous sous-cycles confondus)
+1. Somme des cotisations VALIDEES par membre (tous sous-cycles confondus), **quel que soit son statut** (SORTI, SUSPENDU,
+   retiré : B43) ; chacun est notifié, y compris un membre retiré
 2. Commission `POURCENTAGE_JACKPOT` : prélevée proportionnellement à la mise de chaque membre
 3. Commission `FRAIS_FIXES_PAR_CYCLE` : répartie proportionnellement au montant cotisé
 4. Commission `FRAIS_ADHESION` : ignorée (ne touche pas le jackpot)
@@ -1289,6 +1334,21 @@ Calcul `computeFinalDistribution()` :
 Réponse : `CycleResponse.distributionParMembre` (liste `MembreDistributionInfo` : montantCotise, montantCommission, montantNet).
 
 Notifications WhatsApp : un message individuel par membre + résumé admin.
+
+---
+
+## Correctifs B43–B48 — règles en vigueur (2026-11-21)
+
+Décisions du porteur du projet ; détail : `Docs/BESOINS_BACKEND.md` §7.1–7.2, `Docs/diagnostic/2026-11-correctifs-b43-b46.md`.
+
+| Besoin | Règle | Code |
+|---|---|---|
+| B43 | Distribution finale (et clôture forcée) : toute cotisation VALIDE revient à son membre, quel que soit son statut ou sa suppression logique ; commissions au prorata sur le total encaissé ; les non actifs sont notifiés (in-app + WhatsApp `JACKPOT`) | — |
+| B44 | Déclaration et saisie refusées pour un membre SORTI ou SUSPENDU (régularisation comprise). Une cotisation **déjà enregistrée** (EN_ATTENTE, EN_RETARD) reste validable, refusable, corrigeable. Retard d'un SORTI : le réactiver, encaisser, le repasser SORTI | `MEMBRE_INACTIF` |
+| B45 | Clôture d'un tour avant sa `dateDebut` refusée, sauf rotative dont tous les membres actifs ont payé tout le tour (remise anticipée) ; rotative commencée : clôture toujours possible ; dernier sous-cycle événementiel refusé avant sa `dateFin` (fin anticipée : clôturer la tontine avec `forcer`) | `TOUR_NON_COMMENCE`, `CLOTURE_FINALE_PREMATUREE` |
+| B46 | `dateDebut` passée (heure de Dakar) refusée à la création, à la modification (BROUILLON) et à l'activation qui génère les tours ; pas de décalage automatique (le gestionnaire corrige puis réactive) | `DATE_DEBUT_PASSEE` |
+| B47 | Pas de paiement sur un sous-cycle **événementiel** pas encore commencé (`CotisationServiceImpl#verifierTourPayable`) ; rotatives : paiement d'avance permis (il rend possible la remise anticipée) | `ECHEANCE_NON_OUVERTE` |
+| B48 | Récapitulatifs (`/recap/{cycleId}`, `/recap-total`) : `?inclureSortis=true` (défaut `false`) ajoute les SORTI qui ont cotisé (par tour : EN_ATTENTE / VALIDE / EN_RETARD ; total : au moins une VALIDE) ; `statutMembre` sur chaque ligne ; membres retirés toujours exclus | — |
 
 ---
 
@@ -1315,7 +1375,21 @@ chaque membre (`RepriseService`, `PUT /v1/tontines/{id}/reprise`).
   début du cahier et non du jour de saisie ; export CSV des cotisations : colonne `Origine` en fin de ligne ;
   `/me/summary` : `soldeReprise` (déjà inclus dans `totalCotiseValide`, absent sans reprise) et
   `dateDebutReelle`.
-- **Reste (lot 3)** : import détaillé membre × jour.
+- **Lot 3 (import du cahier détaillé)**, décisions du 2026-12-19 : `POST /reprise/import` (CSV, lecture pure dans
+  `contribution/reprise/CahierCsv`, contrôle dans `ControleCahier`) ; une ligne = un versement (téléphone, date,
+  montant, note) → cotisation VALIDE REPRISE sur le tour n° 0, `datePaiement` = le jour du versement.
+  - **Tout ou rien** : une ligne rejetée et rien n'est écrit (rapport ligne par ligne) ; `?simulation=true` pour
+    vérifier avant. Rejets : téléphone hors tontine (`MEMBRE_INCONNU`, pas de création de membre), 9 chiffres
+    correspondant à deux membres (`MEMBRE_AMBIGU`), date ≥ `dateDebut` ou future, montant non entier, note > 500,
+    **même membre et même jour deux fois** (`DOUBLON`).
+  - **Pas de double comptage** : soldes (lot 1) et import s'excluent (`REPRISE_DEJA_SAISIE`, `data.mode`) ; on
+    corrige en annulant l'import (`DELETE /reprise/import`) puis en réimportant ; figée : plus rien.
+  - Début du cahier (`dateDebutReelle`) = plus ancien versement ; tour n° 0 : total importé ; un seul audit
+    résumé (`reprise_import`).
+  - Lecture : un solde par membre (somme, `nombreLignes`, première / dernière date) ; `mode` IMPORT dès qu'une
+    ligne porte une date (un solde du lot 1 n'en a pas). Gel : un `SOLDE_DEPART` par membre avec son total.
+  - `/me/activite` : chaque versement importé daté de son jour (`COALESCE(date_paiement, début du tour n° 0)`).
+  - Exemple : `Docs/exemples/reprise-cahier-exemple.csv` (numéros fictifs).
 
 ---
 

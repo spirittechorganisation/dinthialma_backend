@@ -2,6 +2,8 @@ package com.africa.dinthialma_backend.auth.mapper;
 
 import com.africa.dinthialma_backend.admin.dto.AdminUserResponse;
 import com.africa.dinthialma_backend.auth.codeList.AccountStatus;
+import com.africa.dinthialma_backend.auth.dto.LoginResponse;
+import com.africa.dinthialma_backend.auth.dto.PinSetupResponse;
 import com.africa.dinthialma_backend.auth.dto.UserProfileResponse;
 import com.africa.dinthialma_backend.auth.dto.UserSearchResponse;
 import com.africa.dinthialma_backend.auth.entity.User;
@@ -32,6 +34,26 @@ public interface UserMapper {
   @Mapping(target = "pinConfigured", expression = "java(user.getPinHash() != null)")
   @Mapping(target = "roles", source = "roles", qualifiedByName = "nomsDeRolesTries")
   AdminUserResponse toAdmin(User user);
+
+  /**
+   * B55 : réponse de la création du PIN ; avec les jetons de la session hors ligne quand l'appareil
+   * devient de confiance, sans eux sinon ({@code jetons} null).
+   */
+  default PinSetupResponse toPinSetup(LoginResponse jetons) {
+    if (jetons == null) {
+      return PinSetupResponse.builder().confiance(false).build();
+    }
+    return PinSetupResponse.builder()
+        .confiance(true)
+        .accessToken(jetons.getAccessToken())
+        .refreshToken(jetons.getRefreshToken())
+        .expiresIn(jetons.getExpiresIn())
+        .refreshExpiresIn(jetons.getRefreshExpiresIn())
+        .tokenType(jetons.getTokenType())
+        .sessionState(jetons.getSessionState())
+        .scope(jetons.getScope())
+        .build();
+  }
 
   /** Comptes antérieurs sans statut : considérés ACTIVE. */
   @Named("statutCompte")

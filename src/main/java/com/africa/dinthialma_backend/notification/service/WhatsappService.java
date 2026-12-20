@@ -1,10 +1,19 @@
 package com.africa.dinthialma_backend.notification.service;
 
+import com.africa.dinthialma_backend.common.util.ApresCommit;
+import com.africa.dinthialma_backend.common.util.ClientsHttp;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
+import com.africa.dinthialma_backend.notification.codeList.CanalEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
+import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
+import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
+import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois;
+import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois.Trace;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -36,31 +45,55 @@ public class WhatsappService {
   @Value("${openwa.categories:OTP,INVITATION,JACKPOT}")
   private Set<CategorieWhatsapp> categories = EnumSet.allOf(CategorieWhatsapp.class);
 
+  /**
+   * Affiche chaque code OTP en clair dans les logs, quel que soit le mode d'envoi ({@code
+   * dinthialma.otp.afficher-dans-logs}). Profil {@code local} uniquement : jamais en production.
+   */
+  @Value("${dinthialma.otp.afficher-dans-logs:false}")
+  private boolean afficherOtp;
+
+  static final String FAMILLE_DESACTIVEE = "Famille désactivée";
+  static final String OPERATION_ANNULEE = "Opération annulée avant le commit";
+
+  /**
+   * Journal des envois (B59, R6) ; aucun hors de Spring (service construit à la main dans les tests
+   * unitaires).
+   */
+  @Autowired private JournalEnvois journalEnvois = JournalEnvois.AUCUN;
+
   /** Vrai si les messages de cette famille partent réellement. */
   public boolean estActive(CategorieWhatsapp categorie) {
     return categories.contains(categorie);
   }
 
-  /** Envoie le message si sa famille est active, sinon l'ignore (trace en debug). */
-  private void send(CategorieWhatsapp categorie, String phone, String message) {
-    if (!estActive(categorie)) {
-      log.debug("WhatsApp {} désactivé – message non envoyé à {}", categorie, phone);
-      return;
-    }
-    send(phone, message);
+  /**
+   * Envoie le message après le commit de l'opération en cours (B59, R5), si sa famille est active ;
+   * opération annulée : rien ne part (journalisé IGNORE).
+   */
+  private void send(CategorieWhatsapp categorie, TypeMessage type, String phone, String message) {
+    ApresCommit.executer(
+        () -> envoyer(categorie, type, phone, message),
+        () -> tracer(categorie, type, phone, StatutEnvoi.IGNORE, OPERATION_ANNULEE, 0));
   }
 
   /** Message de suivi d'une cotisation (déclaration, encaissement, validation, refus). */
   public void sendCotisation(String phone, String message) {
-    send(CategorieWhatsapp.COTISATION, phone, message);
+    send(CategorieWhatsapp.COTISATION, TypeMessage.COTISATION, phone, message);
   }
 
-  /** Rappel d'échéance planifié (veille, N heures avant). */
-  public void sendRappelEcheance(String phone, String message) {
-    send(CategorieWhatsapp.RAPPEL, phone, message);
+  /**
+   * Rappel d'échéance planifié (veille, N heures avant), envoyé tout de suite : sa réservation est
+   * déjà validée dans sa propre transaction, et l'issue sert à retenter un échec au passage suivant
+   * (B59, R7).
+   *
+   * @return issue de l'essai
+   */
+  public StatutEnvoi sendRappelEcheance(String phone, String message) {
+    return envoyer(CategorieWhatsapp.RAPPEL, TypeMessage.RAPPEL_ECHEANCE, phone, message);
   }
 
-  private final RestClient restClient = RestClient.create();
+  /** Délais d'expiration (B59, R2) : OpenWA lent ou bloqué ne retient plus l'appelant. */
+  private RestClient restClient = ClientsHttp.avecDelais();
 
   /**
    * Envoie un message WhatsApp via l'API OpenWA, sans filtre de famille. En mode mock, affiche le
@@ -70,15 +103,35 @@ public class WhatsappService {
    * @param message contenu du message (supporte le formatage WhatsApp : *gras*, _italique_)
    */
   public void send(String phone, String message) {
+    ApresCommit.executer(
+        () -> envoyer(null, TypeMessage.LIBRE, phone, message),
+        () -> tracer(null, TypeMessage.LIBRE, phone, StatutEnvoi.IGNORE, OPERATION_ANNULEE, 0));
+  }
+
+  /**
+   * Appel au fournisseur, sans attendre de commit : famille désactivée (IGNORE), mode mock
+   * (SIMULE), puis OpenWA (ENVOYE ou ECHEC). Chaque essai est journalisé (B59, R6). Jamais
+   * d'exception.
+   *
+   * @param categorie famille du message, {@code null} pour un message libre (jamais filtré)
+   */
+  private StatutEnvoi envoyer(
+      CategorieWhatsapp categorie, TypeMessage type, String phone, String message) {
+    if (categorie != null && !estActive(categorie)) {
+      log.debug(
+          "WhatsApp {} désactivé – message non envoyé à {}", categorie, PhoneUtils.masquer(phone));
+      return tracer(categorie, type, phone, StatutEnvoi.IGNORE, FAMILLE_DESACTIVEE, 0);
+    }
     if (mock) {
       log.info("╔══════════════════════════════════════════╗");
       log.info("║      WHATSAPP MOCK (non envoyé)          ║");
       log.info("║  À      : {}", phone);
       log.info("║  Message: {}", message);
       log.info("╚══════════════════════════════════════════╝");
-      return;
+      return tracer(categorie, type, phone, StatutEnvoi.SIMULE, null, 0);
     }
 
+    long debut = System.nanoTime();
     try {
       String chatId = phone + "@c.us";
       restClient
@@ -88,19 +141,51 @@ public class WhatsappService {
           .body(Map.of("text", message))
           .retrieve()
           .toBodilessEntity();
-      log.info("WhatsApp envoyé à {} – message : {}", phone, message);
+      // B59, R1 : ni le texte (il peut contenir un code OTP) ni le numéro en clair
+      log.info("WhatsApp envoyé à {} ({} caractères)", PhoneUtils.masquer(phone), message.length());
+      return tracer(categorie, type, phone, StatutEnvoi.ENVOYE, null, millisDepuis(debut));
     } catch (Exception e) {
-      log.error("Échec envoi WhatsApp à {} : {}", phone, e.getMessage());
+      // Pas e.getMessage() : il reprend l'URL, donc le numéro
+      log.error(
+          "Échec envoi WhatsApp à {} : {}",
+          PhoneUtils.masquer(phone),
+          e.getClass().getSimpleName());
+      return tracer(
+          categorie,
+          type,
+          phone,
+          StatutEnvoi.ECHEC,
+          e.getClass().getSimpleName(),
+          millisDepuis(debut));
     }
+  }
+
+  private StatutEnvoi tracer(
+      CategorieWhatsapp categorie,
+      TypeMessage type,
+      String phone,
+      StatutEnvoi statut,
+      String erreur,
+      long dureeMs) {
+    journalEnvois.enregistrer(
+        new Trace(CanalEnvoi.WHATSAPP, categorie, type, phone, statut, erreur, dureeMs));
+    return statut;
+  }
+
+  private static long millisDepuis(long debutNanos) {
+    return (System.nanoTime() - debutNanos) / 1_000_000;
   }
 
   /** Envoie un OTP par WhatsApp. */
   public void sendOtp(String phone, String otp) {
+    if (afficherOtp) {
+      log.warn(">>> OTP [dev] {} : code {}", phone, otp);
+    }
     String message =
         "🔐 *Dinthialma* – Votre code de vérification : *"
             + otp
             + "*\nValable 10 minutes. Ne le partagez pas.";
-    send(CategorieWhatsapp.OTP, phone, message);
+    send(CategorieWhatsapp.OTP, TypeMessage.OTP, phone, message);
   }
 
   /** Envoie un rappel de cotisation par WhatsApp. */
@@ -112,7 +197,7 @@ public class WhatsappService {
             + tontineName
             + "* est en attente.\n👉 Connectez-vous pour régulariser : "
             + appUrl;
-    send(CategorieWhatsapp.RAPPEL, phone, message);
+    send(CategorieWhatsapp.RAPPEL, TypeMessage.RAPPEL_COTISATION, phone, message);
   }
 
   /** Informe un nouveau membre pré-inscrit de son ajout à une tontine. */
@@ -122,7 +207,7 @@ public class WhatsappService {
             + tontineName
             + "* sur *Dinthialma*.\nInscrivez-vous pour accéder à votre compte et suivre vos cotisations :\n👉 "
             + appUrl;
-    send(CategorieWhatsapp.INVITATION, phone, message);
+    send(CategorieWhatsapp.INVITATION, TypeMessage.INVITATION_TONTINE, phone, message);
   }
 
   /** Notifie le bénéficiaire du prochain jackpot. */
@@ -134,7 +219,7 @@ public class WhatsappService {
             + amount
             + "*.\n👉 Consultez les détails sur : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.JACKPOT, phone, message);
   }
 
   /**
@@ -158,7 +243,7 @@ public class WhatsappService {
             + joursRestants
             + "*\nContactez votre gestionnaire si besoin.\n👉 "
             + appUrl;
-    send(CategorieWhatsapp.RAPPEL, phone, message);
+    send(CategorieWhatsapp.RAPPEL, TypeMessage.RAPPEL_EVENEMENTIEL, phone, message);
   }
 
   /**
@@ -187,7 +272,7 @@ public class WhatsappService {
             + montantTotal
             + "*\n👉 Enregistrez votre cotisation : "
             + appUrl;
-    send(CategorieWhatsapp.RAPPEL, phone, message);
+    send(CategorieWhatsapp.RAPPEL, TypeMessage.RAPPEL_EVENEMENTIEL, phone, message);
   }
 
   /**
@@ -234,7 +319,7 @@ public class WhatsappService {
             + suffix
             + "\n👉 "
             + appUrl;
-    send(CategorieWhatsapp.RAPPEL, phone, message);
+    send(CategorieWhatsapp.RAPPEL, TypeMessage.RAPPEL_EVENEMENTIEL, phone, message);
   }
 
   /** Notifie chaque membre de la distribution finale d'une tontine événementielle. */
@@ -250,7 +335,7 @@ public class WhatsappService {
             + montantCotise
             + " FCFA).\n👉 Consultez les détails sur : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.DISTRIBUTION_FINALE, phone, message);
   }
 
   /** Notifie l'admin créateur du résumé de clôture d'une tontine événementielle. */
@@ -266,7 +351,7 @@ public class WhatsappService {
             + nbMembres
             + " membre(s).\n👉 Voir le rapport : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.DISTRIBUTION_FINALE_ADMIN, phone, message);
   }
 
   /** Notifie l'admin de la désignation manuelle d'un bénéficiaire de jackpot. */
@@ -281,7 +366,7 @@ public class WhatsappService {
             + tontineName
             + "*).\n👉 Suivre la tontine : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.JACKPOT_MANUEL_ADMIN, phone, message);
   }
 
   /**
@@ -299,7 +384,7 @@ public class WhatsappService {
             + soldeRestant
             + " FCFA.\n👉 Détails : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.RETRAIT_REMIS, phone, message);
   }
 
   /** Demande de retrait d'un membre, au gestionnaire (B42, lot 2). */
@@ -314,7 +399,7 @@ public class WhatsappService {
             + tontineName
             + "*.\n👉 Accepter, remettre ou refuser : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.RETRAIT_DEMANDE, phone, message);
   }
 
   /** Demande de retrait acceptée, remise à venir (B42, lot 2). */
@@ -326,7 +411,7 @@ public class WhatsappService {
             + tontineName
             + "* est acceptée : votre gestionnaire vous remettra l'argent.\n👉 Détails : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.RETRAIT_ACCEPTE, phone, message);
   }
 
   /** Demande de retrait refusée, avec le motif (B42, lot 2). */
@@ -340,7 +425,7 @@ public class WhatsappService {
             + motif
             + "\n👉 Détails : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.RETRAIT_REFUSE, phone, message);
   }
 
   /** Solde de départ repris du cahier, à la reprise figée (B41) : le membre peut le contester. */
@@ -356,6 +441,6 @@ public class WhatsappService {
             + montant
             + " FCFA*.\nUne erreur ? Signalez-la à votre gestionnaire.\n👉 Détails : "
             + appUrl;
-    send(CategorieWhatsapp.JACKPOT, phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.SOLDE_DEPART, phone, message);
   }
 }

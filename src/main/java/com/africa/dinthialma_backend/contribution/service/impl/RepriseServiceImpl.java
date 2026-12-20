@@ -4,19 +4,25 @@ import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
+import com.africa.dinthialma_backend.common.exception.ConflictException;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.ForbiddenException;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.security.AccessControl;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.contribution.codeList.CotisationStatut;
+import com.africa.dinthialma_backend.contribution.codeList.ModeReprise;
 import com.africa.dinthialma_backend.contribution.codeList.OrigineCotisation;
 import com.africa.dinthialma_backend.contribution.codeList.StatutReprise;
+import com.africa.dinthialma_backend.contribution.dto.RepriseImportResponse;
 import com.africa.dinthialma_backend.contribution.dto.RepriseRequest;
 import com.africa.dinthialma_backend.contribution.dto.RepriseResponse;
 import com.africa.dinthialma_backend.contribution.entity.Cotisation;
 import com.africa.dinthialma_backend.contribution.mapper.CotisationMapper;
 import com.africa.dinthialma_backend.contribution.repository.CotisationRepository;
+import com.africa.dinthialma_backend.contribution.reprise.CahierCsv;
+import com.africa.dinthialma_backend.contribution.reprise.ControleCahier;
 import com.africa.dinthialma_backend.contribution.service.interfaces.RepriseService;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
@@ -32,11 +38,13 @@ import com.africa.dinthialma_backend.tontine.entity.Tontine;
 import com.africa.dinthialma_backend.tontine.repository.CycleTontineRepository;
 import com.africa.dinthialma_backend.tontine.repository.DistributionEvenementielleRepository;
 import com.africa.dinthialma_backend.tontine.repository.TontineRepository;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +56,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
 @Service
@@ -100,6 +109,12 @@ public class RepriseServiceImpl implements RepriseService {
     Tontine tontine = tontine(tontineId);
     assertGestionnaire(caller, tontine);
     verifierModifiable(tontine);
+    // B41 lot 3 : jamais de soldes par-dessus un cahier importé (double comptage)
+    if (soldesActifs(tontineId).stream().anyMatch(RepriseServiceImpl::estImportee)) {
+      throw dejaSaisie(
+          ModeReprise.IMPORT,
+          "Le cahier a été importé ligne par ligne : annulez l'import pour saisir des soldes");
+    }
     LocalDate dateDebutReelle = request.getDateDebutReelle();
     if (!dateDebutReelle.isBefore(tontine.getDateDebut())) {
       throw new BadRequestException(
@@ -266,6 +281,195 @@ public class RepriseServiceImpl implements RepriseService {
     }
   }
 
+  // ─── Import du cahier détaillé (lot 3) ───────────────────────────────────
+
+  @Override
+  public RepriseImportResponse importer(
+      String keycloakId, UUID tontineId, MultipartFile fichier, boolean simulation)
+      throws CustomException {
+    User caller = accessControl.utilisateur(keycloakId);
+    Tontine tontine = tontine(tontineId);
+    assertGestionnaire(caller, tontine);
+    verifierModifiable(tontine);
+    List<Cotisation> existantes = soldesActifs(tontineId);
+    if (!existantes.isEmpty()) {
+      ModeReprise mode = mode(existantes);
+      throw dejaSaisie(
+          mode,
+          mode == ModeReprise.IMPORT
+              ? "Un cahier est déjà importé : annulez cet import avant d'en refaire un"
+              : "Des soldes de départ sont déjà saisis : retirez-les avant d'importer le cahier");
+    }
+
+    ControleCahier.Resultat resultat =
+        ControleCahier.controler(
+            lireCahier(fichier),
+            membreRepository.findByTontine_IdAndDeletedAtIsNullOrderByOrdreJackpotAscCreatedAtAsc(
+                tontineId),
+            tontine.getDateDebut(),
+            LocalDate.now(horloge));
+    if (simulation) {
+      return rapport(resultat, true, false);
+    }
+    if (resultat.rejetees() > 0) {
+      throw new BadRequestException(
+          resultat.rejetees()
+              + " ligne(s) rejetée(s) : rien n'a été importé, corrigez le fichier et recommencez",
+          ErrorCode.REPRISE_IMPORT_REJETE,
+          details(rapport(resultat, false, false)));
+    }
+    enregistrerImport(caller, tontine, resultat.versements());
+    return rapport(resultat, false, true);
+  }
+
+  private static List<CahierCsv.Ligne> lireCahier(MultipartFile fichier) throws CustomException {
+    try {
+      if (fichier == null) {
+        throw new CahierCsv.CahierIllisible("Aucun fichier reçu (champ « fichier »)");
+      }
+      return CahierCsv.lire(fichier.getBytes());
+    } catch (CahierCsv.CahierIllisible | IOException e) {
+      throw new BadRequestException(
+          e instanceof IOException ? "Fichier illisible" : e.getMessage(),
+          ErrorCode.REPRISE_FICHIER_INVALIDE);
+    }
+  }
+
+  /** Versements écrits en une fois ; le début du cahier devient le plus ancien versement. */
+  private void enregistrerImport(
+      User caller, Tontine tontine, List<ControleCahier.Versement> versements) {
+    LocalDate debut =
+        versements.stream()
+            .map(ControleCahier.Versement::date)
+            .min(LocalDate::compareTo)
+            .orElseThrow();
+    CycleTontine tour = tourDeReprise(tontine, debut);
+    LocalDateTime maintenant = LocalDateTime.now(horloge);
+    List<Cotisation> lignes =
+        versements.stream()
+            .<Cotisation>map(
+                v ->
+                    Cotisation.builder()
+                        .tontine(tontine)
+                        .membre(v.membre())
+                        .cycle(tour)
+                        .montant(v.montant())
+                        .note(v.note())
+                        .datePaiement(v.date().atStartOfDay())
+                        .origine(OrigineCotisation.REPRISE)
+                        .statut(CotisationStatut.VALIDE)
+                        .enregistrePar(caller)
+                        .validePar(caller)
+                        .dateValidation(maintenant)
+                        .build())
+            .toList();
+    cotisationRepository.saveAll(lignes);
+    BigDecimal total = total(lignes);
+    tour.setMontantJackpot(total);
+    tour.setMontantCommission(BigDecimal.ZERO);
+    tour.setMontantNet(total);
+    cycleRepository.save(tour);
+
+    // Audit résumé (une ligne par versement noierait le journal) ; chaque ligne reste en base
+    auditService.log(
+        caller,
+        "tontines",
+        tontine.getId(),
+        "reprise_import",
+        null,
+        lignes.size() + " versements, " + total.toPlainString() + " F");
+    if (!debut.equals(tontine.getDateDebutReelle())) {
+      auditService.log(
+          caller,
+          "tontines",
+          tontine.getId(),
+          "date_debut_reelle",
+          tontine.getDateDebutReelle() != null ? tontine.getDateDebutReelle().toString() : null,
+          debut.toString());
+      tontine.setDateDebutReelle(debut);
+      tontineRepository.save(tontine);
+    }
+    log.info(
+        "Cahier importé – tontineId={} lignes={} total={}", tontine.getId(), lignes.size(), total);
+  }
+
+  private static RepriseImportResponse rapport(
+      ControleCahier.Resultat resultat, boolean simulation, boolean importe) {
+    List<ControleCahier.Versement> versements = resultat.versements();
+    return RepriseImportResponse.builder()
+        .simulation(simulation)
+        .importe(importe)
+        .nombreLignes(resultat.lignes().size())
+        .lignesAcceptees(versements.size())
+        .lignesRejetees(resultat.rejetees())
+        .total(
+            versements.stream()
+                .map(ControleCahier.Versement::montant)
+                .reduce(BigDecimal.ZERO, BigDecimal::add))
+        .nombreMembres((int) versements.stream().map(v -> v.membre().getId()).distinct().count())
+        .premiereDate(
+            versements.stream()
+                .map(ControleCahier.Versement::date)
+                .min(LocalDate::compareTo)
+                .orElse(null))
+        .derniereDate(
+            versements.stream()
+                .map(ControleCahier.Versement::date)
+                .max(LocalDate::compareTo)
+                .orElse(null))
+        .lignes(resultat.lignes())
+        .build();
+  }
+
+  /** Rapport à plat dans {@code data} de l'erreur REPRISE_IMPORT_REJETE. */
+  private static Map<String, Object> details(RepriseImportResponse rapport) {
+    Map<String, Object> details = new LinkedHashMap<>();
+    details.put("simulation", rapport.isSimulation());
+    details.put("importe", rapport.isImporte());
+    details.put("nombreLignes", rapport.getNombreLignes());
+    details.put("lignesAcceptees", rapport.getLignesAcceptees());
+    details.put("lignesRejetees", rapport.getLignesRejetees());
+    details.put("total", rapport.getTotal());
+    details.put("nombreMembres", rapport.getNombreMembres());
+    details.put("premiereDate", rapport.getPremiereDate());
+    details.put("derniereDate", rapport.getDerniereDate());
+    details.put("lignes", rapport.getLignes());
+    return details;
+  }
+
+  @Override
+  public RepriseResponse annulerImport(String keycloakId, UUID tontineId) throws CustomException {
+    User caller = accessControl.utilisateur(keycloakId);
+    Tontine tontine = tontine(tontineId);
+    assertGestionnaire(caller, tontine);
+    verifierModifiable(tontine);
+    List<Cotisation> importees =
+        soldesActifs(tontineId).stream().filter(RepriseServiceImpl::estImportee).toList();
+    if (importees.isEmpty()) {
+      return reponse(tontine, null);
+    }
+    LocalDateTime maintenant = LocalDateTime.now(horloge);
+    importees.forEach(c -> c.setDeletedAt(maintenant));
+    cotisationRepository.saveAll(importees);
+    cycleRepository
+        .findByTontine_IdAndNumeroCycleAndDeletedAtIsNull(tontineId, TOUR_DE_REPRISE)
+        .ifPresent(
+            tour -> {
+              tour.setMontantJackpot(BigDecimal.ZERO);
+              tour.setMontantNet(BigDecimal.ZERO);
+              cycleRepository.save(tour);
+            });
+    auditService.log(
+        caller,
+        "tontines",
+        tontineId,
+        "reprise_import",
+        importees.size() + " versements, " + total(importees).toPlainString() + " F",
+        "annulé");
+    log.info("Import du cahier annulé – tontineId={} lignes={}", tontineId, importees.size());
+    return reponse(tontine, null);
+  }
+
   // ─── Gel ─────────────────────────────────────────────────────────────────
 
   @Override
@@ -292,15 +496,18 @@ public class RepriseServiceImpl implements RepriseService {
     tontineRepository.save(tontine);
     auditService.log(
         caller, "tontines", tontine.getId(), "reprise_figee_le", null, maintenant.toString());
-    List<Cotisation> soldes = soldesActifs(tontine.getId());
-    soldes.forEach(solde -> prevenir(tontine, solde));
-    log.info("Reprise figée – tontineId={} soldes={}", tontine.getId(), soldes.size());
+    // Une notification par membre, avec son total (en IMPORT : tous ses versements)
+    Map<UUID, List<Cotisation>> parMembre = parMembre(soldesActifs(tontine.getId()));
+    parMembre.values().forEach(lignes -> prevenir(tontine, lignes));
+    log.info("Reprise figée – tontineId={} membres={}", tontine.getId(), parMembre.size());
   }
 
   /** Solde de départ annoncé au membre, pour qu'il puisse le contester (in-app + WhatsApp). */
-  private void prevenir(Tontine tontine, Cotisation solde) {
-    User user = solde.getMembre().getUser();
-    String montant = solde.getMontant().toPlainString();
+  private void prevenir(Tontine tontine, List<Cotisation> lignes) {
+    TontineMembre membre = lignes.get(0).getMembre();
+    User user = membre.getUser();
+    // Francs entiers : « 42000 » et non « 42000.00 » (colonne en scale 2 relue de la base)
+    String montant = total(lignes).stripTrailingZeros().toPlainString();
     String depuis = JOUR.format(tontine.getDateDebutReelle());
     notificationService.notify(
         user.getId(),
@@ -314,7 +521,7 @@ public class RepriseServiceImpl implements RepriseService {
             + montant
             + " FCFA. Une erreur ? Signalez-la à votre gestionnaire.",
         tontine.getId(),
-        NotificationLiens.membre(solde.getMembre().getId()));
+        NotificationLiens.membre(membre.getId()));
     if (user.getPhone() == null) {
       return;
     }
@@ -322,7 +529,9 @@ public class RepriseServiceImpl implements RepriseService {
       whatsappService.sendSoldeDepart(user.getPhone(), tontine.getNom(), montant, depuis);
     } catch (RuntimeException e) {
       log.warn(
-          "Notif WA solde de départ non envoyée pour {} : {}", user.getPhone(), e.getMessage());
+          "Notif WA solde de départ non envoyée pour {} : {}",
+          PhoneUtils.masquer(user.getPhone()),
+          e.getMessage());
     }
   }
 
@@ -331,8 +540,7 @@ public class RepriseServiceImpl implements RepriseService {
   /** Reprise de la tontine ; {@code seulMembre} non null : seule la ligne de ce membre. */
   private RepriseResponse reponse(Tontine tontine, UUID seulMembre) {
     List<Cotisation> soldes = soldesActifs(tontine.getId());
-    BigDecimal total =
-        soldes.stream().map(Cotisation::getMontant).reduce(BigDecimal.ZERO, BigDecimal::add);
+    Map<UUID, List<Cotisation>> parMembre = parMembre(soldes);
     StatutReprise statut;
     if (tontine.getRepriseFigeeLe() != null) {
       statut = StatutReprise.FIGEE;
@@ -348,14 +556,48 @@ public class RepriseServiceImpl implements RepriseService {
                 .findByTontine_IdAndNumeroCycleAndDeletedAtIsNull(tontine.getId(), TOUR_DE_REPRISE)
                 .map(CycleTontine::getId)
                 .orElse(null))
-        .total(total)
-        .nombreMembres(soldes.size())
+        .mode(mode(soldes))
+        .total(total(soldes))
+        .nombreMembres(parMembre.size())
+        .nombreLignes(soldes.size())
         .soldes(
-            soldes.stream()
-                .filter(c -> seulMembre == null || c.getMembre().getId().equals(seulMembre))
-                .map(cotisationMapper::toSoldeDepart)
+            parMembre.entrySet().stream()
+                .filter(e -> seulMembre == null || e.getKey().equals(seulMembre))
+                .map(e -> cotisationMapper.toSoldeDepartMembre(e.getValue()))
                 .toList())
         .build();
+  }
+
+  /** Lignes de reprise regroupées par membre, dans l'ordre de première apparition. */
+  private static Map<UUID, List<Cotisation>> parMembre(List<Cotisation> lignes) {
+    Map<UUID, List<Cotisation>> parMembre = new LinkedHashMap<>();
+    lignes.forEach(
+        c -> parMembre.computeIfAbsent(c.getMembre().getId(), k -> new ArrayList<>()).add(c));
+    return parMembre;
+  }
+
+  private static BigDecimal total(List<Cotisation> lignes) {
+    return lignes.stream().map(Cotisation::getMontant).reduce(BigDecimal.ZERO, BigDecimal::add);
+  }
+
+  /** Ligne importée du cahier (lot 3) : datée de son jour ; un solde (lot 1) n'a pas de date. */
+  private static boolean estImportee(Cotisation ligne) {
+    return ligne.getDatePaiement() != null;
+  }
+
+  private static ModeReprise mode(List<Cotisation> lignes) {
+    if (lignes.isEmpty()) {
+      return null;
+    }
+    return lignes.stream().anyMatch(RepriseServiceImpl::estImportee)
+        ? ModeReprise.IMPORT
+        : ModeReprise.SOLDES;
+  }
+
+  private static ConflictException dejaSaisie(ModeReprise mode, String message) {
+    Map<String, Object> details = new LinkedHashMap<>();
+    details.put("mode", mode);
+    return new ConflictException(message, ErrorCode.REPRISE_DEJA_SAISIE, details);
   }
 
   private List<Cotisation> soldesActifs(UUID tontineId) {

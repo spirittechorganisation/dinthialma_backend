@@ -12,6 +12,7 @@ import com.africa.dinthialma_backend.notification.entity.UserNotification;
 import com.africa.dinthialma_backend.notification.mapper.NotificationMapper;
 import com.africa.dinthialma_backend.notification.repository.NotificationRepository;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,11 @@ public class NotificationServiceImpl implements NotificationService {
   private final NotificationMapper notificationMapper;
   private final UserRepository userRepository;
 
+  /** Tailles des colonnes {@code title} et {@code body} (V026). */
+  static final int TITRE_MAX = 200;
+
+  static final int CORPS_MAX = 500;
+
   @Override
   public void notify(
       UUID userId, NotificationType type, String title, String body, UUID tontineId) {
@@ -46,17 +52,26 @@ public class NotificationServiceImpl implements NotificationService {
       UUID tontineId,
       NotificationLiens liens) {
     NotificationLiens l = liens != null ? liens : NotificationLiens.AUCUN;
+    // B59, R11 : notify() rejoint la transaction de l'appelant. Une exception levée par un
+    // repository (findById(null)) la marquerait « rollback-only » même attrapée ici, et une valeur
+    // refusée par la base (texte trop long, colonne NOT NULL) ne serait vue qu'au commit : dans les
+    // deux cas l'opération métier échouerait. On contrôle donc tout avant d'écrire.
+    if (userId == null || type == null) {
+      log.warn("Notification ignorée : destinataire ou type absent (type={})", type);
+      return;
+    }
     try {
-      User user =
-          userRepository
-              .findById(userId)
-              .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+      Optional<User> user = userRepository.findById(userId);
+      if (user.isEmpty()) {
+        log.warn("Notification ignorée : utilisateur {} introuvable (type={})", userId, type);
+        return;
+      }
       UserNotification notif =
           UserNotification.builder()
-              .user(user)
+              .user(user.get())
               .type(type)
-              .title(title)
-              .body(body)
+              .title(ajuster(title, TITRE_MAX))
+              .body(ajuster(body, CORPS_MAX))
               .isRead(false)
               .tontineId(tontineId)
               .cycleId(l.cycleId())
@@ -66,8 +81,18 @@ public class NotificationServiceImpl implements NotificationService {
               .build();
       notificationRepository.save(notif);
     } catch (Exception e) {
-      log.warn("Notification non créée – userId={} type={} : {}", userId, type, e.getMessage());
+      log.warn(
+          "Notification non créée – userId={} type={} : {}",
+          userId,
+          type,
+          e.getClass().getSimpleName());
     }
+  }
+
+  /** Texte non nul et coupé à la taille de sa colonne, avec « … » s'il est tronqué. */
+  private static String ajuster(String texte, int max) {
+    if (texte == null) return "";
+    return texte.length() <= max ? texte : texte.substring(0, max - 1) + "…";
   }
 
   @Override

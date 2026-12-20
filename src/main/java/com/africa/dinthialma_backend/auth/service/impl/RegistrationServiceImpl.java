@@ -62,14 +62,16 @@ public class RegistrationServiceImpl implements RegistrationService {
   @Transactional
   public void sendOtp(SendOtpRequest request) throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone());
-    log.debug("Envoi OTP inscription pour : {}", phone);
+    log.debug("Envoi OTP inscription pour : {}", PhoneUtils.masquer(phone));
 
     Optional<User> existing = userRepository.findByPhone(phone);
     if (existing.isPresent()) {
       AccountStatus status = existing.get().getAccountStatus();
       // Compte PRE_ENROLLED : autoriser l'inscription pour activer le compte
       if (status == null || status == AccountStatus.ACTIVE) {
-        log.warn("Tentative d'inscription avec un téléphone déjà utilisé : {}", phone);
+        log.warn(
+            "Tentative d'inscription avec un téléphone déjà utilisé : {}",
+            PhoneUtils.masquer(phone));
         throw new ConflictException(
             ResponseMessageConstants.AUTH_PHONE_ALREADY_USED, ErrorCode.PHONE_ALREADY_USED);
       }
@@ -92,7 +94,7 @@ public class RegistrationServiceImpl implements RegistrationService {
     otpVerificationRepository.save(otp);
     whatsappService.sendOtp(phone, code);
 
-    log.info("OTP inscription envoyé au numéro : {}", phone);
+    log.info("OTP inscription envoyé au numéro : {}", PhoneUtils.masquer(phone));
   }
 
   // ─── Étape 2 : Vérification OTP ───────────────────────────────────
@@ -101,7 +103,7 @@ public class RegistrationServiceImpl implements RegistrationService {
   @Transactional
   public void verifyOtp(VerifyOtpRequest request) throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone());
-    log.debug("Vérification OTP inscription pour : {}", phone);
+    log.debug("Vérification OTP inscription pour : {}", PhoneUtils.masquer(phone));
 
     OtpVerification otp =
         otpVerificationRepository
@@ -113,19 +115,19 @@ public class RegistrationServiceImpl implements RegistrationService {
                         ResponseMessageConstants.AUTH_OTP_INVALID, ErrorCode.OTP_INVALID));
 
     if (otp.isExpired()) {
-      log.warn("OTP expiré pour le numéro : {}", phone);
+      log.warn("OTP expiré pour le numéro : {}", PhoneUtils.masquer(phone));
       throw new BadRequestException(
           ResponseMessageConstants.AUTH_OTP_INVALID, ErrorCode.OTP_EXPIRED);
     }
 
     if (!otp.getCode().equals(request.getCode())) {
-      log.warn("Code OTP incorrect pour le numéro : {}", phone);
+      log.warn("Code OTP incorrect pour le numéro : {}", PhoneUtils.masquer(phone));
       throw OtpGardeService.erreurCodeFaux(otpGarde.enregistrerEchec(otp));
     }
 
     otp.setVerified(true);
     otpVerificationRepository.save(otp);
-    log.info("OTP inscription vérifié pour le numéro : {}", phone);
+    log.info("OTP inscription vérifié pour le numéro : {}", PhoneUtils.masquer(phone));
   }
 
   // ─── Étape 3 : Complétion de l'inscription ────────────────────────
@@ -135,7 +137,7 @@ public class RegistrationServiceImpl implements RegistrationService {
   public RegisterResponse completeRegistration(RegisterCompleteRequest request)
       throws CustomException {
     String phone = PhoneUtils.normalize(request.getPhone());
-    log.debug("Complétion de l'inscription pour : {}", phone);
+    log.debug("Complétion de l'inscription pour : {}", PhoneUtils.masquer(phone));
 
     OtpVerification otp =
         otpVerificationRepository
@@ -202,7 +204,7 @@ public class RegistrationServiceImpl implements RegistrationService {
         "Inscription complétée – userId={} keycloakId={} phone={}",
         savedUser.getId(),
         keycloakId,
-        phone);
+        PhoneUtils.masquer(phone));
 
     return buildResponse(savedUser, UserRole.USER.getKeycloakRole());
   }
@@ -249,7 +251,7 @@ public class RegistrationServiceImpl implements RegistrationService {
         "Compte PRE_ENROLLED activé – userId={} keycloakId={} phone={}",
         savedUser.getId(),
         keycloakId,
-        phone);
+        PhoneUtils.masquer(phone));
 
     return buildResponse(savedUser, UserRole.MEMBER.getKeycloakRole());
   }

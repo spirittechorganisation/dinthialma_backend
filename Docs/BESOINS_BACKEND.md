@@ -33,27 +33,27 @@
 | B16 | Code d'invitation de tontine + aperçu public | Partager, Invitation, Scanner | P2 |
 | B17 | Demandes d'adhésion (envoyer, accepter, refuser) | Invitation, À valider | P2 |
 | B18 | Refuser un paiement déclaré | À valider, Reçu | P1 |
-| B19 | Notifications : liens précis + notifications push | Alertes | P1 / P2 |
+| B19 | Notifications : liens précis + notifications push | Alertes | P1 / P2 — liens précis **faits** ; push (P2) **gelé** (2026-12-19, FR11 gelé) |
 | B20 | Appareils connectés (liste, déconnexion à distance) | Paramètres | P2 |
 | B21 | Changer de mot de passe connecté (ancien + nouveau) | Paramètres | P2 |
 | B22 | Préférences utilisateur synchronisées (favoris, mode, montant masqué) | Accueil, Mes tontines | P2 |
-| B23 | Suppression d'une valeur de liste | Listes de valeurs | P2 |
-| B24 | Export des paiements (CSV) | Historique | P2 |
+| B23 | Suppression d'une valeur de liste | Listes de valeurs | P2 — **fini** côté backend (V030) ; écran FR12 gelé |
+| B24 | Export des paiements (CSV) | Historique | P2 — **fini** côté backend (cotisations, retraits, fil d'activité) ; écran FR13 gelé |
 | B25 | Canal d'assistance (contact configurable) | Paramètres > Support | P2 |
 | B26 | Rythme libre (« tous les 3 jours ») + jour et heure d'échéance + rappels avant échéance | Créer, Modifier, Réglages, Fiche, Tours | P1 |
 | B27 | Amendes de retard (tontines rotatives), avec validation du gestionnaire | Réglages, À valider, Fiche, Payer, Mes tontines | P1 |
 | B28 | Prêts sur la cagnotte (tontines événementielles) | Fiche, Demande de prêt, À valider, Distribution | P1 |
 | B29 | Caisses de la tontine (commune, amendes, frais de prêt) et mouvements | Fiche (rubrique Caisse), Réglages | P1 (socle de B27/B28) |
 | B30 | Commission du gestionnaire enregistrée dans la création | Créer une tontine | P1 |
-| B31 | Canaux de notification : in-app, push, WhatsApp (+ SMS pour les jackpots) | Toutes les alertes | P1 |
+| B31 | Canaux de notification : in-app, push, WhatsApp (+ SMS pour les jackpots) | Toutes les alertes | P1 — **gelée** (2026-12-19, FR10 gelé ; attente de l'API LAfricaMobile) |
 | B32 | Rythme du jackpot distinct du rythme de cotisation (N cotisations par tour, rotatives) | Créer, Modifier, Réglages, Fiche, Tours, Payer, Encaisser, À valider, Invitation, Accueil, Mes jackpots | P1 (après B26) |
 | B33 | Cotisation séparée de la remise : retards régularisables, options de remise du jackpot, clôture de la tontine | Tours, Remise du jackpot, Payer, Encaisser, À valider, Réglages, Fiche | P1 (avec B32) |
 | B34 | Tontine groupée : achat groupé d'un produit unique, remis à la fin (sans commission) | Créer, Fiche, Membres, Payer, Encaisser, À valider, Mon espace | P1 (après B33) |
 | B35 | Plusieurs parts par membre (rotatives, groupées si configuré) : parts max par adhérent, personnes requises pour démarrer, retrait encadré par le gestionnaire | Créer, Réglages, Membres, Invitation, Payer, Encaisser, Mes jackpots | P1 (après B33) |
 | S01 | Socle : ponctualité d'une cotisation (à temps / en retard / non déclarée), distincte du statut | Récap tour, Je cotise, Amendes | P1 (prérequis B26/B27) |
 | S02 | Socle : montants en francs entiers, partages exacts (aucun franc perdu) | Clôture, Distribution, Caisses | P1 (prérequis B27/B28/B29) |
-| B41 | Reprise d'une tontine déjà commencée (cahier papier) : soldes d'ouverture, puis import détaillé | Créer, Membres, Fiche, Historique | P1 — lot 1 **fait** (V048, dans `main`, à mettre en production) ; lot 2 **fait** (branche `feature/b41-lot2-affichage-reprise`, à mettre en production) ; lot 3 import détaillé **à faire** |
-| B42 | Retraits anticipés (épargne événementielle) : solde, retrait total ou partiel, distribution sur le solde | Fiche, Mon espace, À valider, Distribution | P1 — lot 1 **fait** (V044, dans `main`, à mettre en production) ; lot 2 demande du membre **fait** (V049, branche `feature/b41-lot2-affichage-reprise`, à mettre en production) ; lot 3 délai, activité, export **à faire** (frais : voir B56) |
+| B41 | Reprise d'une tontine déjà commencée (cahier papier) : soldes d'ouverture, puis import détaillé | Créer, Membres, Fiche, Historique | P1 — lot 1 **fait** (V048, dans `main`, à mettre en production) ; lot 2 **fait** (branche `feature/b41-lot2-affichage-reprise`, à mettre en production) ; lot 3 import détaillé **fait** (branche `feature/b41-lot3-import-cahier`, sans migration) |
+| B42 | Retraits anticipés (épargne événementielle) : solde, retrait total ou partiel, distribution sur le solde | Fiche, Mon espace, À valider, Distribution | P1 — lot 1 **fait** (V044, dans `main`, à mettre en production) ; lot 2 demande du membre **fait** (V049, branche `feature/b41-lot2-affichage-reprise`, à mettre en production) ; lot 3 délai, activité, export **à faire** (frais : voir B56) ; lot 3 (règle de délai, activité) **gelé** (2026-12-19) |
 | B43 | Correctif : distribution finale de toutes les cotisations validées, quel que soit le statut du membre | Clôture, Distribution, Mes jackpots | **P0 — fait** (2026-11-21, à mettre en production) |
 | B44 | Correctif : aucune nouvelle cotisation pour un membre SORTI ou SUSPENDU (`MEMBRE_INACTIF`) | Payer, Encaisser | **P0 — fait** (2026-11-21, à mettre en production) |
 | B45 | Correctif : garde-fou de date à la clôture d'un tour (`TOUR_NON_COMMENCE`, `CLOTURE_FINALE_PREMATUREE`) | Tours, Remise du jackpot, Clôture | **P0 — fait** (2026-11-21, à mettre en production) |
@@ -61,14 +61,15 @@
 | B47 | Pas de paiement sur un sous-cycle événementiel pas encore commencé | Payer, Encaisser | P1 — fait (2026-11-21, branche `fix/b43-b46-distribution-cloture`) |
 | B48 | Récapitulatifs cohérents avec la distribution : membres SORTI qui ont cotisé | Récap tour, Total par membre | P1 — fait (2026-11-21, branche `feature/b48-recap-inclure-sortis`) |
 | B49 | Saisie groupée des encaissements : une ligne par membre, un seul envoi (suite de FR23, épargne journalière) | Encaisser | **à faire** (priorité à confirmer) |
-| B50 | *Intitulé à compléter : absent de ce document et du suivi local* | — | à confirmer |
+| B50 | Mise à jour du `CLAUDE.md` du backend : codes d'erreur ajoutés depuis B43, règles B43 à B48, `?inclureSortis` (déjà dans Swagger, absent de `CLAUDE.md`) | — (documentation) | P1 — **fait** (2026-12-19, branche `docs/b50-claude-md`) |
 | B51 | Répartition finale relisible (FR23) : `GET /distribution`, dans le cycle et la clôture forcée | Distribution, Fiche, Clôture | P1 — **fait** (2026-11-23, dans `main`, à mettre en production) |
-| B52 | *Intitulé à compléter : absent de ce document et du suivi local* | — | à confirmer |
+| B52 | Note dans le fil d'activité (amélioration de confort) | Historique, Accueil (fil) | P2 — **gelée** (2026-12-19) |
 | B53 | Session longue par appareil de confiance (jeton hors ligne, PIN par appareil) | Connexion, Code secret, Paramètres | P1 — **fait** (V046, dans `main`, à mettre en production) |
-| B54 | Petites suites de FR29 : champ `montant` dans la notification `RETRAIT_REMIS`, `soldeLe` dans `recap/{cycleId}` | Alertes, Récap tour | P2 — **à faire** (0,25 j, voir 7.5) |
-| B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **à faire** (0,25 j, voir 7.5) |
+| B54 | Petites suites de FR29 : champ `montant` dans la notification `RETRAIT_REMIS`, `soldeLe` dans `recap/{cycleId}` | Alertes, Récap tour | P2 — **gelée** (2026-12-19) ; peut partir avec B55 (0,25 j, voir 7.5) |
+| B55 | Renvoyer les jetons de la nouvelle session hors ligne dans la réponse de `POST /v1/auth/pin/setup` | Code secret | P2 — **fait** le 2026-12-19 (sans migration, branche `feature/b55-jetons-pin-setup`) : avec `confiance` = true, `access_token`, `refresh_token`, `expires_in`, `refresh_expires_in`, `token_type`, `session_state`, `scope` (noms de `/login-pin`) ; absents sinon |
 | B57 | Moyens de paiement des cotisations et de réception du jackpot, choisis par le gestionnaire ; frais des opérateurs | Créer, Payer, Encaisser, Remise, Réglages | P1 — lots 1, 2 et 3 **faits** (V050, V051, V052, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.6) |
 | B58 | Retours du front pour FR39 : moyens de paiement dans `/me/summary`, simulation publique des frais, somme versée dans `/me/jackpots`, schémas OpenAPI dédoublonnés | Payer, Je cotise, Mes jackpots, assistant de création | P1 — **fait** le 2026-12-12 (sans migration, branche `feature/b57-moyens-paiement`, à mettre en production) (voir 7.7) |
+| B59 | Audit P0 de fiabilité (cotisation, jackpot, retraits, WhatsApp, journaux) : diagnostic `Docs/diagnostic/2026-12-audit-p0-fiabilite.md` | — (backend) | R1–R4 **faits** (branche `fix/b59-r1-r4-fiabilite`, voir 7.8), R7b fait (branche `fix/rappels-reservation-doublon`), R8–R10 **faits** (branche `fix/b59-r8-r10-fiabilite`, voir 7.9), tous sans migration ; R5–R7 (envoi après commit, journal des envois, rappels retentés) **faits** (2026-12-20, branche `fix/b59-r5-r7-envois`, V053, voir 7.10) ; R11–R12 **faits** (2026-12-20, branche `fix/b59-r11-r12`, sans migration, voir 7.11) — B59 terminé |
 | B56 | Règles d'abandon déclarées à la création : remboursement à la clôture ou immédiat, commission de retrait, tour de remboursement en rotative | Créer, Réglages, Membres, Retraits, Clôture | P1 — **spécifié** (2026-11-28, voir 7.4) ; `regleRetrait` figée hors BROUILLON **faite** (branche `feature/b41-lot2-affichage-reprise`) ; lots 1 et 2 **à faire** |
 
 ---
@@ -973,6 +974,15 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
   - Reporté au lot 2 : type `REPRISE` dans `/me/activite` (en attendant, un solde de départ y apparaît comme une cotisation validée à la date de saisie), colonne `Origine` dans l'export CSV, `soldeReprise` dans `/me/summary`.
 - **Lot 2 — fait le 2026-11-27, à mettre en production** (aucune migration) : `/me/activite` présente un solde de départ comme `REPRISE` (libellé « Solde de départ (cahier) <tontine> »), **daté du début du cahier** (et non du jour de saisie), donc en bas du fil ; filtre `?type=REPRISE` ; export CSV des cotisations : colonne `Origine` en fin de ligne (« Déclarée par le membre », « Saisie par le gestionnaire », « Reprise du cahier » ; colonnes précédentes inchangées) ; `/me/summary` : `soldeReprise` par tontine (déjà inclus dans `totalCotiseValide`, absent sans reprise) et `dateDebutReelle`. Tests : `CotisationServiceImplTest` (export), `MeServiceImplTest` (résumé), IT `RepriseIT` et `CotisationParcoursIT`.
   - Tests : `RepriseServiceImplTest`, compléments `CotisationServiceImplTest`, `RetraitEpargneServiceImplTest`, `CycleServiceImplTest`, `TontineServiceImplTest`, IT `RepriseIT`.
+- **Lot 3 — fait le 2026-12-19** (branche `feature/b41-lot3-import-cahier`, aucune migration). **Décisions du porteur (2026-12-19)** : **tout ou rien** avec un mode **simulation** ; ligne dont le numéro n'est pas membre de la tontine **rejetée** (pas de création de membre à l'import) ; **même membre et même jour deux fois : rejeté** ; correction par **annulation puis réimport**.
+  - `POST /v1/tontines/{id}/reprise/import` (multipart, champ `fichier`, `?simulation=true`) : CSV `telephone;date;montant;note` (note facultative ; `;`, `,` ou tabulation ; UTF-8 ou Windows-1252, BOM accepté ; en-têtes synonymes `tel`, `jour`, `somme`, `commentaire`…) ; dates `JJ/MM/AAAA` ou `AAAA-MM-JJ` ; montants en francs entiers (`1 000`, `2500 F` acceptés) ; numéro complet ou 9 chiffres locaux ; 1 Mo et 10 000 lignes au plus (413 `FICHIER_TROP_VOLUMINEUX`).
+  - Réponse `RepriseImportResponse` : `simulation`, `importe`, `nombreLignes`, `lignesAcceptees`, `lignesRejetees`, `total`, `nombreMembres`, `premiereDate`, `derniereDate`, `lignes[]` (`numero` = ligne du fichier, en-tête = 1 ; membre reconnu ; `acceptee`, `motif` : `CHAMP_MANQUANT`, `TELEPHONE_INVALIDE`, `MEMBRE_INCONNU`, `MEMBRE_AMBIGU`, `DATE_INVALIDE`, `DATE_NON_ANTERIEURE`, `DATE_FUTURE`, `MONTANT_INVALIDE`, `NOTE_TROP_LONGUE`, `DOUBLON` ; `message` lisible). Une ligne rejetée : 400 `REPRISE_IMPORT_REJETE`, le même rapport dans `data`, rien d'écrit.
+  - Chaque versement : cotisation VALIDE `REPRISE` sur le tour n° 0, datée de son jour ; `dateDebutReelle` = plus ancien versement ; audit résumé ; aucune notification.
+  - Soldes (lot 1) et import s'excluent : 409 `REPRISE_DEJA_SAISIE` (`data.mode` = `SOLDES` | `IMPORT`), dans les deux sens. `DELETE …/reprise/import` retire l'import (audité) tant que la reprise n'est pas figée.
+  - `GET …/reprise` : `mode`, `nombreLignes` ; un solde par membre (total, `nombreLignes`, `premiereDate`, `derniereDate`) — le front n'a rien à changer pour l'affichage existant. Gel : un `SOLDE_DEPART` par membre avec son total (le montant s'affiche désormais sans décimales).
+  - `/me/activite` : chaque versement importé à sa date (`REPRISE`).
+  - Codes ajoutés : `REPRISE_FICHIER_INVALIDE`, `REPRISE_IMPORT_REJETE`, `REPRISE_DEJA_SAISIE`, `FICHIER_TROP_VOLUMINEUX`. Exemple : `Docs/exemples/reprise-cahier-exemple.csv`.
+  - Tests : `CahierCsvTest` (lecture et contrôle, 30), `RepriseServiceImplTest` (+7), IT `RepriseIT.importDuCahier`.
 
 #### B42 — Retraits anticipés (épargne événementielle)
 - **Modèle** : table `retraits_epargne` (membre, `PARTIEL` | `TOTAL`, montant, frais, statut `DEMANDE` → `ACCEPTE` → `REMIS` ou `REFUSE` / `ANNULE`, origine `MEMBRE` | `GESTIONNAIRE`, méthode + référence, auteurs, dates) ; réglage `regle_retrait` (`INTERDIT` pour l'existant, `LIBRE`, `APRES_JOURS`, `AVEC_FRAIS`) ; `tontine_membres.solde_le` pour un membre soldé (pas de nouveau statut).
@@ -1047,12 +1057,13 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 
 ### 7.5 Petites suites (B54, B55)
 
-#### B54 — Petites suites de FR29 (P2, 0,25 j, à faire)
+#### B54 — Petites suites de FR29 (P2, 0,25 j, **gelée** le 2026-12-19)
 - **Notification `RETRAIT_REMIS`** : ajouter le champ `montant` (montant remis, en francs) à la notification, pour que le front l'affiche sans analyser le texte.
 - **`GET /cotisations/recap/{cycleId}`** : renvoyer `soldeLe` sur chaque ligne (membre soldé, B42), comme `recap-total`.
 
-#### B55 — Jetons de la session hors ligne à la création du PIN (P2, 0,25 j, à faire)
+#### B55 — Jetons de la session hors ligne à la création du PIN (P2, 0,25 j, **fait** le 2026-12-19)
 - **`POST /v1/auth/pin/setup`** : quand l'appareil devient de confiance (B53 : `motDePasse`, `appareilId`, `clientType` fournis), renvoyer dans la réponse les jetons de la nouvelle session hors ligne (`access_token`, `refresh_token`), pour que le front remplace ses jetons sans reconnexion.
+- **Fait** : réponse `{confiance, access_token, refresh_token, expires_in, refresh_expires_in, token_type, session_state, scope}` (mêmes noms que `/login-pin`) quand `confiance` = true ; sans confiance (pas de mot de passe, SUPER_ADMIN), seule `confiance` est renvoyée, comme avant. Le `refresh_token` renvoyé est le jeton hors ligne enregistré pour l'appareil (`/v1/auth/refresh` l'accepte). Tests : `PinServiceImplTest`, `SessionAppareilIT` (inscription → `pin/setup` → `GET /v1/profile` et `/refresh` avec les jetons renvoyés).
 
 ### 7.6 Moyens de paiement et de remise (B57, décidé le 2026-12-08)
 
@@ -1156,3 +1167,39 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 - **Écarts de B57 levés** : `montantAEnvoyer` dans `/me/summary` (lot 1) ; montant libre et retrait partiel calculés par le backend (lots 1 et 3) ; `/me/jackpots` avec le moyen et la somme versée (lot 3). Restent : `/me/activite` garde le montant net ; WhatsApp `RETRAIT_REMIS` et annonce des gagnants avec le montant brut.
 
 - Tests : `FraisPaiementServiceImplTest` (simulation), `MeServiceImplTest` (résumé, jackpots), liens dans `CycleServiceImplTest` et `RetraitEpargneServiceImplTest` ; IT `MoyensPaiementIT#simulationDesFrais` (+ résumé, liens, jackpots), `RetraitsEpargneIT` (liens `RETRAIT_REMIS`), `OpenApiIT` (schémas publiés).
+
+### 7.8 Fiabilité (B59, audit du 2026-12)
+
+- **R1 — fait le 2026-12-19** : WhatsApp et SMS ne journalisent plus le texte envoyé (codes OTP) ni le numéro en clair (`PhoneUtils.masquer`, `221*******01`) ; en échec, le type d'exception seulement : son message reprenait l'URL, donc le numéro et, pour le SMS, **le mot de passe du compte LAfricaMobile**. Le mode mock (développement) affiche toujours le message.
+- **R2 — fait** : délais d'expiration sur les clients OpenWA et LAfricaMobile (`ClientsHttp` : connexion 3 s, lecture 10 s) ; un fournisseur bloqué ne retient plus la transaction ni le verrou de la tontine au-delà.
+- **R3 — fait** : `PATCH …/cycles/{id}/beneficiaire` prend le verrou de la tontine avant de vérifier « tour sans gagnant » : deux tirages simultanés n'en enregistrent plus qu'un (l'autre : 400 « gagnants déjà désignés »).
+- **R4 — fait** : saisie, demande, acceptation, remise, refus et annulation de retrait prennent le verrou de la tontine : un double clic ne crée plus deux retraits, et des partiels simultanés ne dépassent plus le solde (`RETRAIT_SOLDE_INSUFFISANT`).
+- Tests : `MessagerieServicesTest` (journaux, délai, masquage), IT `ConcurrenceIT` (4 tirages simultanés → 1 ; 5 retraits de 3 000 F sur 10 000 F → 3) — les deux échouent sans les verrous (vérifié).
+- **Restent à arbitrer** : R5 (envoi WhatsApp après le commit), R6–R7 (journal des envois), R8–R12 ; R10 (numéros en clair dans les journaux de l'authentification) n'est pas couvert par R1.
+
+### 7.9 Fiabilité, suite (B59 : R8, R9, R10, fait le 2026-12-19)
+
+Branche `fix/b59-r8-r10-fiabilite`, sans migration ni dépendance. R7b était déjà fait (branche `fix/rappels-reservation-doublon`).
+- **R8** : une requête rejouée (double clic, réseau qui renvoie) bloquée par un index unique reçoit **409** au lieu de 500 : `COTISATION_ALREADY_EXISTS`, `RETRAIT_DEJA_EN_COURS`, `DEMANDE_DEJA_EN_ATTENTE`, `PRIORITE_DEJA_ACTIVE`, `MEMBER_ALREADY_IN_TONTINE`, `COMMISSION_ALREADY_EXISTS`, `PHONE_ALREADY_USED` selon l'index, sinon `CONFLICT`. Rien ne change pour le front (mêmes codes qu'avant, au lieu d'un 500 aléatoire).
+- **R9** : valider, refuser ou corriger une cotisation prend le verrou de la tontine : deux gestionnaires (ou un double clic) ne valident plus deux fois la même cotisation (le second reçoit `COTISATION_NOT_PENDING`) ; plus de notification doublée ni de régularisation calculée deux fois.
+- **R10** : numéros et e-mails masqués dans tous les journaux (authentification, OTP, changement de numéro, pré-inscription, échecs d'envoi, bootstrap, gagnants, distribution) ; WhatsApp et SMS : faits avec R1.
+- Tests : `ContraintesEnBaseTest`, `MasquageTest`, IT `FiabiliteCotisationIT` (5 déclarations simultanées → 1 créée et 4 × 409 ; 4 validations simultanées → 1 ; aucun numéro dans les journaux d'une inscription et d'un ajout de membre) — R8 et R9 échouent sans les correctifs (vérifié : 500, 4 validations).
+
+### 7.10 Fiabilité, suite (B59 : R5, R6, R7, fait le 2026-12-20)
+
+Branche `fix/b59-r5-r7-envois`, migration **V053**, aucune dépendance. Décisions du 2026-12-20 : journal minimal 90 jours, console SUPER_ADMIN, 3 essais, envoi après commit synchrone.
+- **R5 — envoi après le commit** : tout WhatsApp / SMS part une fois l'opération enregistrée en base (`ApresCommit`), dans la même requête (pas de fil séparé, aucun message perdu au redémarrage). Opération annulée (erreur, conflit) : aucun message, essai noté `IGNORE`. Seul le rappel d'échéance planifié part tout de suite : sa réservation est déjà enregistrée à part, et son issue sert à R7.
+- **R6 — journal des envois** : table `envois_messages`, une ligne par essai : canal (WHATSAPP / SMS), famille, type de message, destinataire (retrouvé par son numéro), statut `ENVOYE` / `ECHEC` / `IGNORE` (famille désactivée ou opération annulée) / `SIMULE` (mode mock), erreur courte (type d'exception), durée. **Jamais le texte ni le numéro.** Purge automatique au-delà de 90 jours (chaque nuit à 3h30). Console : `GET /v1/admin/envois` (SUPER_ADMIN, paginé, filtres `statut` multiple, `canal`, `famille`, `userId` ou `telephone`, `du` / `au`) ; exemple « échecs du jour » : `?statut=ECHEC&du=2026-12-20`.
+- **R7 — rappels retentés** : un rappel d'échéance WhatsApp en échec est retenté au passage suivant (toutes les 5 min, tant que la fenêtre du rappel est ouverte), **3 essais** au plus par rappel, membre et canal ; les rappels déjà envoyés ne repartent jamais. L'in-app n'est pas concerné (pas d'échec possible).
+- Tests : `ApresCommitTest`, `JournalEnvoisImplTest`, `EnvoiMessageServiceImplTest`, ajouts dans `MessagerieServicesTest`, `RappelsEcheanceServiceTest`, `JournalRappelsTest` (aucun test existant modifié) ; IT `EnvoisMessagesIT` (après commit / annulé, console et 403, purge, 3 essais sur OpenWA injoignable, réussite après un échec). Le test R5 échoue sans le correctif (vérifié : message parti pendant la transaction).
+- **Front** : rien d'obligatoire ; la console peut afficher le journal (`GET /v1/admin/envois`).
+- **Reste à décider** : renseigner `tontine_id` (il faut passer la tontine aux 18 méthodes d'envoi : signatures et tests unitaires à adapter).
+
+### 7.11 Fiabilité, fin (B59 : R11, R12, fait le 2026-12-20)
+
+Branche `fix/b59-r11-r12`, partie de `develop` (indépendante de `fix/b59-r5-r7-envois` ; à la fusion, seuls `CLAUDE.md` et ce document se recouvrent : garder les deux côtés, sections 7.10 puis 7.11). Sans migration ni dépendance.
+- **R11 — notification sans effet sur l'opération** : une notification in-app impossible (destinataire absent, texte plus long que la colonne) faisait échouer toute l'opération qui l'envoyait (« Transaction silently rolled back »), car `notify()` partage sa transaction. Désormais : destinataire ou type absent → ignoré sans toucher à la base ; utilisateur inconnu → ignoré ; titre et corps coupés à 200 / 500 caractères (« … »). Vérifié sur la vraie base : sans le correctif, l'écriture métier de la même transaction était annulée.
+- **R12 — secrets de production** (décision du 2026-12-20 : refuser de démarrer) : avec le profil `docker`, le backend ne démarre pas si `TOKEN_ENCRYPTION_KEY` est vide, égale à la clé de développement ou de moins de 32 caractères, ni si le bootstrap est activé avec `BOOTSTRAP_SUPER_ADMIN_PASSWORD` vide ou `password123`. Le message dit quoi corriger, sans afficher de valeur. Développement et tests : inchangés.
+- **À faire avant de déployer** : vérifier dans le `.env` de production que `TOKEN_ENCRYPTION_KEY` est définie (32 caractères au moins, différente de la clé de développement) et que `BOOTSTRAP_ENABLED` vaut `false` (ou le mot de passe est fort). Si la clé change, les sessions enregistrées ne se déchiffrent plus : chaque appareil de confiance (B53) devra se reconnecter une fois.
+- Tests : ajouts dans `NotificationServiceImplTest` (aucun test existant modifié), `GardeSecretsProductionTest` (règles + démarrage réel d'un contexte avec le profil `docker`) ; IT `NotificationTransactionIT`.
+- B59 est terminé (R1 à R12).

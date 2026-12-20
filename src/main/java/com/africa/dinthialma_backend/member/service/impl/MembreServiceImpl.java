@@ -362,12 +362,13 @@ public class MembreServiceImpl implements MembreService {
             .build();
 
     User saved = userRepository.save(user);
-    log.info("Compte pré-inscrit créé – phone={} userId={}", phone, saved.getId());
+    log.info(
+        "Compte pré-inscrit créé – phone={} userId={}", PhoneUtils.masquer(phone), saved.getId());
 
     try {
       whatsappService.sendTontineInvite(phone, tontine.getNom());
     } catch (Exception e) {
-      log.warn("SMS invitation non envoyé pour {} : {}", phone, e.getMessage());
+      log.warn("SMS invitation non envoyé pour {} : {}", PhoneUtils.masquer(phone), e.getMessage());
     }
 
     return saved;

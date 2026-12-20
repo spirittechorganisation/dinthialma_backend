@@ -113,6 +113,7 @@ public final class ResponseMessageConstants {
   public static final String CONTRIBUTION_REFUSED = "Cotisation refusée";
   public static final String CONTRIBUTION_ADMIN_RECORD_SUCCESS =
       "Cotisation enregistrée et validée avec succès";
+  public static final String CONTRIBUTION_SAISIE_GROUPEE = "Saisie groupée traitée";
   public static final String CONTRIBUTION_UPDATE_SUCCESS = "Cotisation mise à jour avec succès";
   public static final String CONTRIBUTION_RECAP_SUCCESS =
       "Récapitulatif des cotisations récupéré avec succès";
@@ -187,6 +188,8 @@ public final class ResponseMessageConstants {
   public static final String MOYEN_REMISE_UPDATED = "Moyen de réception enregistré";
   public static final String REPRISE_UPDATED = "Soldes de départ enregistrés";
   public static final String REPRISE_FIGEE = "Reprise figée";
+  public static final String REPRISE_IMPORT = "Import du cahier traité";
+  public static final String REPRISE_IMPORT_ANNULE = "Import du cahier annulé";
   public static final String SOLDE_SUCCESS = "Solde récupéré avec succès";
   public static final String ORDRE_BENEFICIAIRE_UPDATED = "Ordre des bénéficiaires mis à jour";
   public static final String ME_GESTION_COTISATIONS_SUCCESS =
@@ -224,4 +227,7 @@ public final class ResponseMessageConstants {
   public static final String CODELIST_PUT_FAILURE = "Échec de la mise à jour du code list";
   public static final String CODELIST_PUT_FAILURE_BAD_REQUEST =
       "L'id du body ne correspond pas à l'id du path";
+
+  // ─── Journal des envois WhatsApp / SMS (B59, R6) ───────────────────────────
+  public static final String ENVOIS_LIST_SUCCESS = "Journal des envois récupéré avec succès";
 }
