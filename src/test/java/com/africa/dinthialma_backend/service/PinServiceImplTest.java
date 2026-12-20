@@ -21,6 +21,7 @@ import com.africa.dinthialma_backend.auth.dto.PinSetupResponse;
 import com.africa.dinthialma_backend.auth.entity.OtpVerification;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.auth.entity.UserSession;
+import com.africa.dinthialma_backend.auth.mapper.UserMapper;
 import com.africa.dinthialma_backend.auth.repository.OtpVerificationRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
@@ -44,9 +45,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 
@@ -66,6 +69,7 @@ class PinServiceImplTest {
   @Mock private WhatsappService whatsappService;
   @Mock private OtpGardeService otpGarde;
   @Mock private UserRoleAssignmentRepository roleRepository;
+  @Spy private UserMapper userMapper = Mappers.getMapper(UserMapper.class);
   @InjectMocks private PinServiceImpl service;
 
   private User user;
@@ -560,13 +564,27 @@ class PinServiceImplTest {
     @DisplayName("création du PIN avec le mot de passe : jeton hors ligne, appareil de confiance")
     void setupAvecMotDePasse() throws Exception {
       LoginResponse horsLigne = new LoginResponse();
+      horsLigne.setAccessToken("acces");
       horsLigne.setRefreshToken("hors-ligne");
+      horsLigne.setExpiresIn(300);
+      horsLigne.setRefreshExpiresIn(0);
+      horsLigne.setTokenType("Bearer");
+      horsLigne.setSessionState("sid-1");
+      horsLigne.setScope("openid offline_access");
       when(keycloakAuthService.login(TEL, "Secret@2026", true)).thenReturn(horsLigne);
 
       PinSetupResponse r =
           service.setupPin(user.getKeycloakId(), setup("Secret@2026", APPAREIL, ClientType.MOBILE));
 
       assertThat(r.isConfiance()).isTrue();
+      // B55 : jetons de la session hors ligne renvoyés tels quels
+      assertThat(r.getAccessToken()).isEqualTo("acces");
+      assertThat(r.getRefreshToken()).isEqualTo("hors-ligne");
+      assertThat(r.getExpiresIn()).isEqualTo(300);
+      assertThat(r.getRefreshExpiresIn()).isZero();
+      assertThat(r.getTokenType()).isEqualTo("Bearer");
+      assertThat(r.getSessionState()).isEqualTo("sid-1");
+      assertThat(r.getScope()).isEqualTo("openid offline_access");
       verify(userSessionService)
           .enregistrerSessionAppareil(user, ClientType.MOBILE, APPAREIL, "hors-ligne", null, true);
     }
@@ -574,8 +592,12 @@ class PinServiceImplTest {
     @Test
     @DisplayName("création du PIN : sans mot de passe pas de confiance ; SUPER_ADMIN jamais")
     void setupSansConfiance() throws Exception {
-      assertThat(service.setupPin(user.getKeycloakId(), setup(null, null, null)).isConfiance())
-          .isFalse();
+      PinSetupResponse sans = service.setupPin(user.getKeycloakId(), setup(null, null, null));
+      assertThat(sans.isConfiance()).isFalse();
+      // B55 : aucun jeton sans session de confiance
+      assertThat(sans.getAccessToken()).isNull();
+      assertThat(sans.getRefreshToken()).isNull();
+      assertThat(sans.getExpiresIn()).isNull();
       assertThat(service.setupPin(user.getKeycloakId(), setup(" ", APPAREIL, null)).isConfiance())
           .isFalse();
 
