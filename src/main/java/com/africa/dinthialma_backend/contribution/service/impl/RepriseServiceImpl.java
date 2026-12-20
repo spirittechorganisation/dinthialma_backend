@@ -9,6 +9,7 @@ import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.ForbiddenException;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.security.AccessControl;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.contribution.codeList.CotisationStatut;
 import com.africa.dinthialma_backend.contribution.codeList.OrigineCotisation;
 import com.africa.dinthialma_backend.contribution.codeList.StatutReprise;
@@ -322,7 +323,9 @@ public class RepriseServiceImpl implements RepriseService {
       whatsappService.sendSoldeDepart(user.getPhone(), tontine.getNom(), montant, depuis);
     } catch (RuntimeException e) {
       log.warn(
-          "Notif WA solde de départ non envoyée pour {} : {}", user.getPhone(), e.getMessage());
+          "Notif WA solde de départ non envoyée pour {} : {}",
+          PhoneUtils.masquer(user.getPhone()),
+          e.getMessage());
     }
   }
 

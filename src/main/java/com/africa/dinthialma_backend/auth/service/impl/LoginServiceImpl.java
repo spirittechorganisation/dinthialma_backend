@@ -16,6 +16,7 @@ import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.UnAuthorizedException;
+import com.africa.dinthialma_backend.common.util.Masquage;
 import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -58,7 +59,7 @@ public class LoginServiceImpl implements LoginService {
   @Transactional
   public LoginResponse login(LoginRequest request) throws CustomException {
     String identifier = PhoneUtils.normalize(request.getUsername().trim());
-    log.debug("[Login] Identifiant normalisé : {}", identifier);
+    log.debug("[Login] Identifiant normalisé : {}", Masquage.identifiant(identifier));
 
     // ── 1. Recherche en base ──────────────────────────────────────────
     Optional<User> maybeUser = findUser(identifier);
@@ -67,7 +68,7 @@ public class LoginServiceImpl implements LoginService {
       User user = maybeUser.get();
 
       if (user.getDeletedAt() != null) {
-        log.warn("[Login] Compte supprimé – identifiant : {}", identifier);
+        log.warn("[Login] Compte supprimé – identifiant : {}", Masquage.identifiant(identifier));
         throw new UnAuthorizedException("Identifiants incorrects", ErrorCode.INVALID_CREDENTIALS);
       }
       if (user.getAccountStatus() == AccountStatus.PRE_ENROLLED) {
@@ -89,7 +90,7 @@ public class LoginServiceImpl implements LoginService {
       // ── 2. Authentification Keycloak ──────────────────────────────
       // B53 : appareil identifié + PIN configuré + pas SUPER_ADMIN → jeton hors ligne
       boolean confiance = sessionDeConfiancePossible(user, request.getAppareilId());
-      log.debug("[Login] username Keycloak : {}", user.getPhone());
+      log.debug("[Login] username Keycloak : {}", PhoneUtils.masquer(user.getPhone()));
       LoginResponse tokens =
           confiance
               ? keycloakAuthService.login(user.getPhone(), request.getPassword(), true)
@@ -121,7 +122,7 @@ public class LoginServiceImpl implements LoginService {
     // Keycloak reste la source de vérité mais aucune session PIN n'est créée.
     log.warn(
         "[Login] Utilisateur '{}' absent de la base locale – tentative directe Keycloak (pas de session PIN)",
-        identifier);
+        Masquage.identifiant(identifier));
     return keycloakAuthService.login(identifier, request.getPassword());
   }
 

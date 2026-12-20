@@ -3,8 +3,11 @@ package com.africa.dinthialma_backend.common.exception;
 import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.response.CustomResponse;
 import jakarta.servlet.ServletException;
+import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -98,6 +101,55 @@ public class ApiExceptionHandler {
             ? errorResponse.getBody().getDetail()
             : "Requête refusée";
     return error(status, ErrorCode.fromStatus(status), message, null);
+  }
+
+  /**
+   * Contraintes d'unicité connues → code métier (B59, R8). Une requête rejouée (double clic, réseau
+   * qui renvoie) passe les contrôles du service en même temps que la première ; l'index unique la
+   * bloque à l'écriture : 409 au lieu de 500.
+   */
+  private static final Map<String, ErrorCode> CONTRAINTES =
+      Map.ofEntries(
+          Map.entry("uq_cot_echeance_membre_actif", ErrorCode.COTISATION_ALREADY_EXISTS),
+          Map.entry("uq_cot_cycle_membre_actif", ErrorCode.COTISATION_ALREADY_EXISTS),
+          Map.entry("uq_retrait_en_cours_membre", ErrorCode.RETRAIT_DEJA_EN_COURS),
+          Map.entry("uq_dem_tontine_user_en_attente", ErrorCode.DEMANDE_DEJA_EN_ATTENTE),
+          Map.entry("uq_prio_membre_active", ErrorCode.PRIORITE_DEJA_ACTIVE),
+          Map.entry("uq_tm_tontine_user", ErrorCode.MEMBER_ALREADY_IN_TONTINE),
+          Map.entry("uq_tc_tontine_type", ErrorCode.COMMISSION_ALREADY_EXISTS),
+          Map.entry("uq_users_phone", ErrorCode.PHONE_ALREADY_USED));
+
+  /** Violation d'une contrainte en base (souvent une requête en double) → 409, jamais 500. */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<CustomResponse> handleDataIntegrityViolation(
+      DataIntegrityViolationException ex) {
+    String contrainte = contrainte(ex);
+    // Seulement le nom : le détail PostgreSQL reprend les valeurs (un numéro de téléphone…)
+    log.warn("Contrainte en base violée : {}", contrainte != null ? contrainte : "inconnue");
+    ErrorCode code = contrainte != null ? CONTRAINTES.get(contrainte) : null;
+    return error(
+        HttpStatus.CONFLICT,
+        code != null ? code : ErrorCode.CONFLICT,
+        "Opération déjà enregistrée ou en conflit avec une autre : actualisez puis réessayez",
+        null);
+  }
+
+  /** Nom de la contrainte violée, d'après la chaîne des causes ; {@code null} si introuvable. */
+  static String contrainte(Throwable ex) {
+    for (Throwable t = ex; t != null; t = t.getCause() == t ? null : t.getCause()) {
+      if (t instanceof ConstraintViolationException cve && cve.getConstraintName() != null) {
+        return cve.getConstraintName();
+      }
+      String message = t.getMessage();
+      if (message != null) {
+        for (String nom : CONTRAINTES.keySet()) {
+          if (message.contains(nom)) {
+            return nom;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   @ExceptionHandler(Exception.class)

@@ -364,6 +364,10 @@ public class CotisationServiceImpl implements CotisationService {
     Tontine tontine = findTontineById(tontineId);
     assertIsCreatorOrSuperAdmin(caller, tontine);
 
+    // B59, R9 : deux validations simultanées de la même cotisation
+    // passent l'une après l'autre ; la cotisation, lue après le verrou, a son statut à jour
+    tontineRepository.verrouiller(tontineId);
+
     Cotisation cotisation =
         cotisationRepository
             .findByIdAndDeletedAtIsNull(cotisationId)
@@ -482,6 +486,10 @@ public class CotisationServiceImpl implements CotisationService {
     User caller = findUserByKeycloakId(keycloakId);
     Tontine tontine = findTontineById(tontineId);
     assertIsCreatorOrSuperAdmin(caller, tontine);
+
+    // B59, R9 : un refus et une validation simultanés de la même cotisation
+    // passent l'une après l'autre ; la cotisation, lue après le verrou, a son statut à jour
+    tontineRepository.verrouiller(tontineId);
 
     Cotisation cotisation =
         cotisationRepository
@@ -759,6 +767,10 @@ public class CotisationServiceImpl implements CotisationService {
     User caller = findUserByKeycloakId(keycloakId);
     Tontine tontine = findTontineById(tontineId);
     assertIsCreatorOrSuperAdmin(caller, tontine);
+
+    // B59, R9 : une correction et une validation simultanées de la même cotisation
+    // passent l'une après l'autre ; la cotisation, lue après le verrou, a son statut à jour
+    tontineRepository.verrouiller(tontineId);
 
     Cotisation cotisation =
         cotisationRepository

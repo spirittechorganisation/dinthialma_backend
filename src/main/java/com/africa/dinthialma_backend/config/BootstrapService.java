@@ -7,6 +7,7 @@ import com.africa.dinthialma_backend.auth.entity.UserRoleAssignment;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
 import com.africa.dinthialma_backend.auth.service.interfaces.KeycloakAuthService;
+import com.africa.dinthialma_backend.common.util.Masquage;
 import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -60,7 +61,8 @@ public class BootstrapService implements ApplicationRunner {
     String phone = PhoneUtils.normalize(bootstrapProperties.getPhone());
 
     log.info(
-        "[Bootstrap] Aucun SUPER_ADMIN en base. Création du compte bootstrap : phone={}", phone);
+        "[Bootstrap] Aucun SUPER_ADMIN en base. Création du compte bootstrap : phone={}",
+        PhoneUtils.masquer(phone));
 
     try {
       // ── 1. Créer dans Keycloak ─────────────────────────────────
@@ -109,8 +111,9 @@ public class BootstrapService implements ApplicationRunner {
       log.info("[Bootstrap] Compte SUPER_ADMIN créé avec succès.");
       log.info("[Bootstrap]   userId     : {}", saved.getId());
       log.info("[Bootstrap]   keycloakId : {}", keycloakId);
-      log.info("[Bootstrap]   téléphone  : {}", phone);
-      log.info("[Bootstrap]   email      : {}", bootstrapProperties.getEmail());
+      log.info("[Bootstrap]   téléphone  : {}", PhoneUtils.masquer(phone));
+      log.info(
+          "[Bootstrap]   email      : {}", Masquage.identifiant(bootstrapProperties.getEmail()));
       log.info("[Bootstrap]   ⚠️  Changez le mot de passe dès le premier login !");
       log.info("[Bootstrap]   → Pensez à désactiver BOOTSTRAP_ENABLED après connexion.");
       log.info("═══════════════════════════════════════════════════════════");

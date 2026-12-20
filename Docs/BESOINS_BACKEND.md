@@ -1156,3 +1156,12 @@ Le gestionnaire choisit une **option par défaut** dans les réglages (`modeRemi
 - **Écarts de B57 levés** : `montantAEnvoyer` dans `/me/summary` (lot 1) ; montant libre et retrait partiel calculés par le backend (lots 1 et 3) ; `/me/jackpots` avec le moyen et la somme versée (lot 3). Restent : `/me/activite` garde le montant net ; WhatsApp `RETRAIT_REMIS` et annonce des gagnants avec le montant brut.
 
 - Tests : `FraisPaiementServiceImplTest` (simulation), `MeServiceImplTest` (résumé, jackpots), liens dans `CycleServiceImplTest` et `RetraitEpargneServiceImplTest` ; IT `MoyensPaiementIT#simulationDesFrais` (+ résumé, liens, jackpots), `RetraitsEpargneIT` (liens `RETRAIT_REMIS`), `OpenApiIT` (schémas publiés).
+
+### 7.9 Fiabilité, suite (B59 : R8, R9, R10, fait le 2026-12-19)
+
+Branche `fix/b59-r8-r10-fiabilite`, sans migration ni dépendance. R7b était déjà fait (branche `fix/rappels-reservation-doublon`).
+- **R8** : une requête rejouée (double clic, réseau qui renvoie) bloquée par un index unique reçoit **409** au lieu de 500 : `COTISATION_ALREADY_EXISTS`, `RETRAIT_DEJA_EN_COURS`, `DEMANDE_DEJA_EN_ATTENTE`, `PRIORITE_DEJA_ACTIVE`, `MEMBER_ALREADY_IN_TONTINE`, `COMMISSION_ALREADY_EXISTS`, `PHONE_ALREADY_USED` selon l'index, sinon `CONFLICT`. Rien ne change pour le front (mêmes codes qu'avant, au lieu d'un 500 aléatoire).
+- **R9** : valider, refuser ou corriger une cotisation prend le verrou de la tontine : deux gestionnaires (ou un double clic) ne valident plus deux fois la même cotisation (le second reçoit `COTISATION_NOT_PENDING`) ; plus de notification doublée ni de régularisation calculée deux fois.
+- **R10** : numéros et e-mails masqués dans tous les journaux (authentification, OTP, changement de numéro, pré-inscription, échecs d'envoi, bootstrap, gagnants, distribution) ; WhatsApp et SMS : faits avec R1.
+- Tests : `ContraintesEnBaseTest`, `MasquageTest`, IT `FiabiliteCotisationIT` (5 déclarations simultanées → 1 créée et 4 × 409 ; 4 validations simultanées → 1 ; aucun numéro dans les journaux d'une inscription et d'un ajout de membre) — R8 et R9 échouent sans les correctifs (vérifié : 500, 4 validations).
+
