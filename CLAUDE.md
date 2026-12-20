@@ -1118,7 +1118,7 @@ l'ouverture manuelle et la simulation (`GET /v1/tontines/simulation`).
   `RappelsEcheanceService` (toutes les 5 min, `zone = Africa/Dakar`) lit les **échéances** (pas le « tour en cours »)
   des tours EN_COURS de tontines ACTIVE et prévient les membres actifs sans déclaration retenue (refusée = non
   déclarée). « N h avant » remplace la veille s'il n'est pas encore parti. Anti-doublon : `JournalRappels`
-  réserve une ligne `rappels_envoyes` **avant** l'envoi (index unique, transaction séparée). WhatsApp : pas
+  réserve une ligne `rappels_envoyes` **avant** l'envoi (index unique, transaction séparée), par `INSERT … ON CONFLICT DO NOTHING` : un doublon renvoie false sans exception (une exception rendait la transaction « rollback-only » et arrêtait tout le passage de l'échéance, corrigé le 2026-12-19). WhatsApp : pas
   d'envoi de 21h00 à 8h00, reporté au premier passage autorisé tant que la fenêtre est ouverte ; in-app immédiat.
 - **Fuseau** : la JVM est fixée sur `Africa/Dakar` (bloc statique de `DinthialmaBackendApplication`) ; `Fuseau`
   dans `common/util`.
