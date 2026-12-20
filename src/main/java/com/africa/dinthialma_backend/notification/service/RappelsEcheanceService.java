@@ -11,6 +11,7 @@ import com.africa.dinthialma_backend.notification.codeList.CanalRappel;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.NatureRappel;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
+import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.tontine.calendrier.EcheancesTour;
@@ -185,7 +186,14 @@ public class RappelsEcheanceService {
       if (whatsappAutorise
           && user.getPhone() != null
           && journal.reserver(echeance.getId(), user.getId(), nature, CanalRappel.WHATSAPP)) {
-        whatsappService.sendRappelEcheance(user.getPhone(), message);
+        StatutEnvoi statut = whatsappService.sendRappelEcheance(user.getPhone(), message);
+        // B59, R7 : un échec est retenté au passage suivant (3 essais au plus)
+        journal.terminer(
+            echeance.getId(),
+            user.getId(),
+            nature,
+            CanalRappel.WHATSAPP,
+            statut != StatutEnvoi.ECHEC);
       }
     }
   }
