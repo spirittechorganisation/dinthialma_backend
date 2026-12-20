@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.africa.dinthialma_backend.auth.entity.User;
@@ -191,5 +192,48 @@ class NotificationServiceImplTest {
     when(userRepository.findByKeycloakId("inconnu")).thenReturn(Optional.empty());
     assertThatThrownBy(() -> service.markAllAsRead("inconnu"))
         .isInstanceOf(NotFoundException.class);
+  }
+
+  @Test
+  @DisplayName(
+      "B59, R11 : destinataire ou type absent : aucun appel au repository (transaction intacte)")
+  void notifySansDestinataire() {
+    service.notify(null, NotificationType.COTISATION_VALIDEE, "T", "C", null);
+    service.notify(user.getId(), null, "T", "C", null);
+
+    verifyNoInteractions(userRepository, notificationRepository);
+  }
+
+  @Test
+  @DisplayName(
+      "B59, R11 : titre et corps ramenés à la taille des colonnes (200 / 500), jamais nuls")
+  void notifyTexteAjuste() {
+    when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+    service.notify(
+        user.getId(),
+        NotificationType.COTISATIONS_MANQUANTES,
+        "t".repeat(300),
+        "c".repeat(800),
+        null);
+    service.notify(user.getId(), NotificationType.COTISATIONS_MANQUANTES, null, null, null);
+
+    ArgumentCaptor<UserNotification> captor = ArgumentCaptor.forClass(UserNotification.class);
+    verify(notificationRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+    UserNotification longue = captor.getAllValues().get(0);
+    assertThat(longue.getTitle()).hasSize(200).endsWith("…");
+    assertThat(longue.getBody()).hasSize(500).endsWith("…");
+    assertThat(captor.getAllValues().get(1).getTitle()).isEmpty();
+    assertThat(captor.getAllValues().get(1).getBody()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("B59, R11 : erreur de la base attrapée, aucune exception chez l'appelant")
+  void notifyPanneBase() {
+    when(userRepository.findById(user.getId())).thenThrow(new IllegalStateException("base"));
+
+    assertThatCode(
+            () -> service.notify(user.getId(), NotificationType.COTISATION_VALIDEE, "T", "C", null))
+        .doesNotThrowAnyException();
   }
 }

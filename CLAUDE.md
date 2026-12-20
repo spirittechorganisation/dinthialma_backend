@@ -456,6 +456,10 @@ avec `CsvExport.reponse(fichier)`.
   `RETRAIT_DEJA_EN_COURS`…), sinon `CONFLICT`. Tout nouvel index unique métier y est ajouté.
 - **Écritures concurrentes sur une cotisation** (B59, R9) : valider, refuser et corriger prennent
   `TontineRepository.verrouiller` avant de relire la cotisation (même ordre que la remise : tontine puis cotisations).
+- **Notifications in-app** (B59, R11) : `notify()` rejoint la transaction de l'appelant ; il ne doit jamais faire échouer
+  l'opération métier. Destinataire ou type absent : ignoré **sans appel au repository** (une exception levée par un
+  repository marque la transaction « rollback-only », même attrapée) ; titre et corps ramenés à leur colonne (200 / 500,
+  « … ») pour qu'aucune erreur n'apparaisse au commit.
 - **Journaux** (B59, R10) : jamais de numéro ni d'e-mail en clair, à tout niveau : `PhoneUtils.masquer(phone)`
   (`221*******01`) ou `Masquage.identifiant(identifiant)` (numéro ou e-mail : `a***@exemple.sn`).
 
@@ -889,9 +893,9 @@ cd docker && docker compose up -d
 | `KEYCLOAK_CLIENT_SECRET` | – | **Requis** |
 | `KEYCLOAK_ADMIN_USER` | `admin` | Admin realm master (KeycloakClientConfig) |
 | `KEYCLOAK_ADMIN_PASSWORD` | `admin` | Admin realm master |
-| `BOOTSTRAP_ENABLED` | `true` | Créer SUPER_ADMIN au 1er démarrage |
+| `BOOTSTRAP_ENABLED` | `true` | Créer SUPER_ADMIN au 1er démarrage ; profil `docker` : refusé si `BOOTSTRAP_SUPER_ADMIN_PASSWORD` est vide ou `password123` (B59, R12) |
 | `BOOTSTRAP_SUPER_ADMIN_PHONE` | `221783703310` | Sans le `+` |
-| `TOKEN_ENCRYPTION_KEY` | *(dev default)* | Clé AES-256 pour refresh tokens |
+| `TOKEN_ENCRYPTION_KEY` | *(dev default)* | Clé AES-256 pour refresh tokens ; profil `docker` (production) : le backend **refuse de démarrer** si elle est vide, égale à la clé de développement ou de moins de 32 caractères (`GardeSecretsProduction`, B59, R12) ; la changer déconnecte les appareils de confiance (B53) |
 | `OPENWA_CATEGORIES` | `OTP,INVITATION,JACKPOT` | Familles de messages WhatsApp réellement envoyées (voir ci-dessous) |
 | `SCHEDULING_POOL_SIZE` | `4` | Fils des tâches planifiées (`@Scheduled`) : une tâche lente ne retarde pas les autres |
 
