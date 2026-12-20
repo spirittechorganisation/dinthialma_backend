@@ -57,7 +57,34 @@ public class ApiClient {
 
   /** Corps brut (ex. JSON volontairement illisible). */
   public Reponse postBrut(String chemin, String jeton, String corpsBrut) {
-    return executer("POST", chemin, jeton, HttpRequest.BodyPublishers.ofString(corpsBrut));
+    return executer(
+        "POST", chemin, jeton, "application/json", HttpRequest.BodyPublishers.ofString(corpsBrut));
+  }
+
+  /** Envoi d'un fichier en multipart/form-data (ex. import du cahier, B41 lot 3). */
+  public Reponse postFichier(
+      String chemin, String jeton, String champ, String nomFichier, byte[] contenu) {
+    String frontiere = "----dinthialma" + System.nanoTime();
+    byte[] debut =
+        ("--"
+                + frontiere
+                + "\r\nContent-Disposition: form-data; name=\""
+                + champ
+                + "\"; filename=\""
+                + nomFichier
+                + "\"\r\nContent-Type: text/csv\r\n\r\n")
+            .getBytes(StandardCharsets.UTF_8);
+    byte[] fin = ("\r\n--" + frontiere + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    byte[] corps = new byte[debut.length + contenu.length + fin.length];
+    System.arraycopy(debut, 0, corps, 0, debut.length);
+    System.arraycopy(contenu, 0, corps, debut.length, contenu.length);
+    System.arraycopy(fin, 0, corps, debut.length + contenu.length, fin.length);
+    return executer(
+        "POST",
+        chemin,
+        jeton,
+        "multipart/form-data; boundary=" + frontiere,
+        HttpRequest.BodyPublishers.ofByteArray(corps));
   }
 
   private Reponse envoyer(String methode, String chemin, String jeton, Object corps) {
@@ -66,19 +93,23 @@ public class ApiClient {
           corps == null
               ? HttpRequest.BodyPublishers.noBody()
               : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(corps));
-      return executer(methode, chemin, jeton, publisher);
+      return executer(methode, chemin, jeton, "application/json", publisher);
     } catch (IOException e) {
       throw new IllegalStateException(e);
     }
   }
 
   private Reponse executer(
-      String methode, String chemin, String jeton, HttpRequest.BodyPublisher corps) {
+      String methode,
+      String chemin,
+      String jeton,
+      String typeContenu,
+      HttpRequest.BodyPublisher corps) {
     try {
       HttpRequest.Builder req =
           HttpRequest.newBuilder(URI.create(baseUrl + chemin))
               .timeout(Duration.ofSeconds(60))
-              .header("Content-Type", "application/json")
+              .header("Content-Type", typeContenu)
               .method(methode, corps);
       if (jeton != null) req.header("Authorization", "Bearer " + jeton);
       HttpResponse<byte[]> res = http.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());

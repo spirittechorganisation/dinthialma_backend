@@ -17,6 +17,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Gestionnaire global des exceptions – toutes les erreurs sont normalisées en CustomResponse.
@@ -80,6 +81,16 @@ public class ApiExceptionHandler {
         HttpStatus.BAD_REQUEST,
         ErrorCode.MALFORMED_REQUEST,
         "Paramètre obligatoire manquant : " + ex.getParameterName(),
+        null);
+  }
+
+  /** Fichier plus gros que {@code spring.servlet.multipart.max-file-size} : 413 au lieu de 500. */
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<CustomResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+    return error(
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        ErrorCode.FICHIER_TROP_VOLUMINEUX,
+        "Fichier trop volumineux",
         null);
   }
 

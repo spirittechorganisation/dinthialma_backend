@@ -21,9 +21,12 @@ import com.africa.dinthialma_backend.common.exception.ForbiddenException;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.security.AccessControl;
 import com.africa.dinthialma_backend.contribution.codeList.CotisationStatut;
+import com.africa.dinthialma_backend.contribution.codeList.ModeReprise;
+import com.africa.dinthialma_backend.contribution.codeList.MotifRejetCahier;
 import com.africa.dinthialma_backend.contribution.codeList.OrigineCotisation;
 import com.africa.dinthialma_backend.contribution.codeList.Ponctualite;
 import com.africa.dinthialma_backend.contribution.codeList.StatutReprise;
+import com.africa.dinthialma_backend.contribution.dto.RepriseImportResponse;
 import com.africa.dinthialma_backend.contribution.dto.RepriseRequest;
 import com.africa.dinthialma_backend.contribution.dto.RepriseResponse;
 import com.africa.dinthialma_backend.contribution.entity.Cotisation;
@@ -45,12 +48,14 @@ import com.africa.dinthialma_backend.tontine.repository.CycleTontineRepository;
 import com.africa.dinthialma_backend.tontine.repository.DistributionEvenementielleRepository;
 import com.africa.dinthialma_backend.tontine.repository.TontineRepository;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +68,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RepriseServiceImpl : soldes de départ d'une tontine déjà commencée (B41)")
@@ -443,6 +449,279 @@ class RepriseServiceImplTest {
       assertThat(membre.getTotal()).isEqualByComparingTo("78000");
       assertThatThrownBy(() -> service.lire(etranger.getKeycloakId(), tontine.getId()))
           .isInstanceOf(ForbiddenException.class);
+    }
+  }
+
+  @Nested
+  @DisplayName("import du cahier détaillé (lot 3)")
+  class Import {
+
+    private static final String AWA = "221770000101";
+    private static final String BINTA = "221770000102";
+
+    @BeforeEach
+    void membres() {
+      membreAwa.getUser().setPhone(AWA);
+      membreBinta.getUser().setPhone(BINTA);
+      lenient()
+          .when(
+              membreRepository.findByTontine_IdAndDeletedAtIsNullOrderByOrdreJackpotAscCreatedAtAsc(
+                  tontine.getId()))
+          .thenReturn(List.of(membreAwa, membreBinta));
+      lenient()
+          .when(cotisationRepository.saveAll(any()))
+          .thenAnswer(
+              i -> {
+                Iterable<Cotisation> lignes = i.getArgument(0);
+                for (Cotisation c : lignes) {
+                  if (c.getId() == null) {
+                    c.setId(UUID.randomUUID());
+                    base.add(c);
+                  }
+                }
+                return lignes;
+              });
+    }
+
+    private MockMultipartFile csv(String... lignes) {
+      return new MockMultipartFile(
+          "fichier",
+          "cahier.csv",
+          "text/csv",
+          ("telephone;date;montant;note\n" + String.join("\n", lignes))
+              .getBytes(StandardCharsets.UTF_8));
+    }
+
+    private MockMultipartFile cahierValide() {
+      return csv(
+          AWA + ";02/11/2026;1000;page 1",
+          "77 000 01 01;03/11/2026;1 000;",
+          "+" + BINTA + ";2026-11-05;2000 F;page 2");
+    }
+
+    @Test
+    @DisplayName("simulation : rapport complet, rien n'est écrit")
+    void simulation() throws Exception {
+      RepriseImportResponse r = service.importer(kc, tontine.getId(), cahierValide(), true);
+
+      assertThat(r.isSimulation()).isTrue();
+      assertThat(r.isImporte()).isFalse();
+      assertThat(r.getNombreLignes()).isEqualTo(3);
+      assertThat(r.getLignesAcceptees()).isEqualTo(3);
+      assertThat(r.getTotal()).isEqualByComparingTo("4000");
+      assertThat(r.getNombreMembres()).isEqualTo(2);
+      assertThat(r.getPremiereDate()).isEqualTo(LocalDate.of(2026, 11, 2));
+      assertThat(r.getDerniereDate()).isEqualTo(LocalDate.of(2026, 11, 5));
+      assertThat(r.getLignes().get(1).getMembreId()).isEqualTo(membreAwa.getId());
+      assertThat(base).isEmpty();
+      verify(cotisationRepository, never()).saveAll(any());
+      assertThat(tontine.getDateDebutReelle()).isNull();
+    }
+
+    @Test
+    @DisplayName(
+        "import : versements VALIDE REPRISE datés de leur jour sur le tour n° 0, début du cahier"
+            + " = plus ancien versement, audit résumé, aucune notification ; lecture par membre")
+    void importOk() throws Exception {
+      RepriseImportResponse r = service.importer(kc, tontine.getId(), cahierValide(), false);
+
+      assertThat(r.isImporte()).isTrue();
+      assertThat(base).hasSize(3);
+      assertThat(base)
+          .allSatisfy(
+              c -> {
+                assertThat(c.getOrigine()).isEqualTo(OrigineCotisation.REPRISE);
+                assertThat(c.getStatut()).isEqualTo(CotisationStatut.VALIDE);
+                assertThat(c.getCycle()).isSameAs(tourZero);
+                assertThat(c.getDatePaiement()).isNotNull();
+                assertThat(Ponctualite.de(c)).isEqualTo(Ponctualite.REPRISE);
+              });
+      assertThat(base.get(0).getDatePaiement()).isEqualTo(LocalDate.of(2026, 11, 2).atStartOfDay());
+      assertThat(base.get(0).getNote()).isEqualTo("page 1");
+      assertThat(base.get(1).getNote()).isNull();
+      assertThat(tourZero.getNumeroCycle()).isZero();
+      assertThat(tourZero.getStatut()).isEqualTo(CycleStatut.TERMINE);
+      assertThat(tourZero.getDateDebut()).isEqualTo(LocalDate.of(2026, 11, 2));
+      assertThat(tourZero.getMontantJackpot()).isEqualByComparingTo("4000");
+      assertThat(tontine.getDateDebutReelle()).isEqualTo(LocalDate.of(2026, 11, 2));
+      verify(auditService)
+          .log(
+              gestionnaire,
+              "tontines",
+              tontine.getId(),
+              "reprise_import",
+              null,
+              "3 versements, 4000 F");
+      verify(notificationService, never())
+          .notify(any(), any(), anyString(), anyString(), any(), any());
+
+      RepriseResponse lecture = service.lire(kc, tontine.getId());
+      assertThat(lecture.getMode()).isEqualTo(ModeReprise.IMPORT);
+      assertThat(lecture.getNombreMembres()).isEqualTo(2);
+      assertThat(lecture.getNombreLignes()).isEqualTo(3);
+      assertThat(lecture.getTotal()).isEqualByComparingTo("4000");
+      RepriseResponse.SoldeDepart soldeAwa = lecture.getSoldes().get(0);
+      assertThat(soldeAwa.getMembreId()).isEqualTo(membreAwa.getId());
+      assertThat(soldeAwa.getMontant()).isEqualByComparingTo("2000");
+      assertThat(soldeAwa.getNombreLignes()).isEqualTo(2);
+      assertThat(soldeAwa.getCotisationId()).isNull();
+      assertThat(soldeAwa.getNote()).isNull();
+      assertThat(soldeAwa.getPremiereDate()).isEqualTo(LocalDate.of(2026, 11, 2));
+      assertThat(soldeAwa.getDerniereDate()).isEqualTo(LocalDate.of(2026, 11, 3));
+      RepriseResponse.SoldeDepart soldeBinta = lecture.getSoldes().get(1);
+      assertThat(soldeBinta.getNombreLignes()).isEqualTo(1);
+      assertThat(soldeBinta.getCotisationId()).isNotNull();
+      assertThat(soldeBinta.getNote()).isEqualTo("page 2");
+
+      // Membre : sa ligne seulement
+      assertThat(service.lire(awa.getKeycloakId(), tontine.getId()).getSoldes()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName(
+        "une ligne rejetée : 400 REPRISE_IMPORT_REJETE, rapport dans data, rien n'est écrit")
+    void toutOuRien() {
+      MockMultipartFile fichier =
+          csv(
+              AWA + ";02/11/2026;1000;",
+              "221779999999;02/11/2026;1000;",
+              AWA + ";02/11/2026;500;",
+              BINTA + ";25/11/2026;1000;",
+              BINTA + ";31/02/2026;1000;",
+              BINTA + ";03/11/2026;12,50;");
+
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), fichier, false))
+          .satisfies(
+              e -> {
+                assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_IMPORT_REJETE);
+                Map<String, Object> data = ((CustomException) e).getDetails();
+                assertThat(data).containsEntry("lignesRejetees", 5);
+                assertThat(data).containsEntry("lignesAcceptees", 1);
+                @SuppressWarnings("unchecked")
+                List<RepriseImportResponse.Ligne> lignes =
+                    (List<RepriseImportResponse.Ligne>) data.get("lignes");
+                assertThat(lignes)
+                    .extracting(RepriseImportResponse.Ligne::getMotif)
+                    .containsExactly(
+                        null,
+                        MotifRejetCahier.MEMBRE_INCONNU,
+                        MotifRejetCahier.DOUBLON,
+                        MotifRejetCahier.DATE_NON_ANTERIEURE,
+                        MotifRejetCahier.DATE_INVALIDE,
+                        MotifRejetCahier.MONTANT_INVALIDE);
+                assertThat(lignes.get(2).getMessage()).contains("ligne 2");
+              });
+      assertThat(base).isEmpty();
+      verify(cotisationRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName(
+        "double comptage : import refusé après des soldes ou un import (409 REPRISE_DEJA_SAISIE,"
+            + " data.mode) ; soldes refusés après un import")
+    void doubleComptage() throws Exception {
+      service.enregistrer(kc, tontine.getId(), requete(CAHIER, solde(membreAwa, "42000", null)));
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), cahierValide(), true))
+          .satisfies(
+              e -> {
+                assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_DEJA_SAISIE);
+                assertThat(((CustomException) e).getDetails())
+                    .containsEntry("mode", ModeReprise.SOLDES);
+              });
+
+      service.enregistrer(kc, tontine.getId(), requete(CAHIER));
+      service.importer(kc, tontine.getId(), cahierValide(), false);
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), cahierValide(), false))
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getDetails())
+                      .containsEntry("mode", ModeReprise.IMPORT));
+      assertThatThrownBy(
+              () ->
+                  service.enregistrer(
+                      kc, tontine.getId(), requete(CAHIER, solde(membreAwa, "1000", null))))
+          .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_DEJA_SAISIE));
+    }
+
+    @Test
+    @DisplayName(
+        "fichier inexploitable (vide, absent, sans en-tête) : 400 REPRISE_FICHIER_INVALIDE ;"
+            + " reprise figée, rotative ou tiers : refusés")
+    void refus() {
+      MockMultipartFile vide = new MockMultipartFile("fichier", new byte[0]);
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), vide, false))
+          .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_FICHIER_INVALIDE));
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), null, false))
+          .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_FICHIER_INVALIDE));
+      MockMultipartFile sansEntete =
+          new MockMultipartFile("fichier", "x;y;z\n1;2;3".getBytes(StandardCharsets.UTF_8));
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), sansEntete, false))
+          .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_FICHIER_INVALIDE));
+
+      assertThatThrownBy(
+              () ->
+                  service.importer(
+                      etranger.getKeycloakId(), tontine.getId(), cahierValide(), false))
+          .isInstanceOf(ForbiddenException.class);
+
+      tontine.setRepriseFigeeLe(MAINTENANT);
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), cahierValide(), false))
+          .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_FIGEE));
+      assertThatThrownBy(() -> service.annulerImport(kc, tontine.getId()))
+          .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_FIGEE));
+
+      tontine.setRepriseFigeeLe(null);
+      tontine.setTontineType(TontineType.ROTATIVE);
+      assertThatThrownBy(() -> service.importer(kc, tontine.getId(), cahierValide(), false))
+          .satisfies(e -> assertThat(code(e)).isEqualTo(ErrorCode.REPRISE_NON_AUTORISEE));
+    }
+
+    @Test
+    @DisplayName(
+        "annulation : versements importés retirés, tour n° 0 à zéro, audit ; nouvel import"
+            + " possible ; sans import : sans effet")
+    void annulation() throws Exception {
+      RepriseResponse sansImport = service.annulerImport(kc, tontine.getId());
+      assertThat(sansImport.getMode()).isNull();
+      verify(cotisationRepository, never()).saveAll(any());
+
+      service.importer(kc, tontine.getId(), cahierValide(), false);
+      RepriseResponse r = service.annulerImport(kc, tontine.getId());
+
+      assertThat(r.getMode()).isNull();
+      assertThat(r.getNombreLignes()).isZero();
+      assertThat(base).allSatisfy(c -> assertThat(c.getDeletedAt()).isEqualTo(MAINTENANT));
+      assertThat(tourZero.getMontantJackpot()).isEqualByComparingTo("0");
+      verify(auditService)
+          .log(
+              gestionnaire,
+              "tontines",
+              tontine.getId(),
+              "reprise_import",
+              "3 versements, 4000 F",
+              "annulé");
+
+      RepriseImportResponse encore = service.importer(kc, tontine.getId(), cahierValide(), false);
+      assertThat(encore.isImporte()).isTrue();
+    }
+
+    @Test
+    @DisplayName("gel après import : une notification par membre, avec le total de ses versements")
+    void gelParMembre() throws Exception {
+      service.importer(kc, tontine.getId(), cahierValide(), false);
+
+      service.figer(kc, tontine.getId());
+
+      verify(notificationService, times(2))
+          .notify(
+              any(),
+              eq(NotificationType.SOLDE_DEPART),
+              anyString(),
+              anyString(),
+              eq(tontine.getId()),
+              any());
+      verify(whatsappService).sendSoldeDepart(AWA, tontine.getNom(), "2000", "02/11/2026");
+      verify(whatsappService).sendSoldeDepart(BINTA, tontine.getNom(), "2000", "02/11/2026");
     }
   }
 }
