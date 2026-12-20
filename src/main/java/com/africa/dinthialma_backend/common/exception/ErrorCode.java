@@ -264,7 +264,25 @@ public enum ErrorCode {
    * Moyen de réception non proposé par le gestionnaire pour cette tontine (B57, lot 2) ;
    * data.moyensAcceptes (liste de codes, ex. ["CASH","WAVE"]).
    */
-  MOYEN_REMISE_NON_ACCEPTE;
+  MOYEN_REMISE_NON_ACCEPTE,
+  /**
+   * Fichier du cahier inexploitable (B41, lot 3) : vide, plus de 1 Mo ou de 10 000 lignes, en-tête
+   * sans les colonnes telephone, date et montant.
+   */
+  REPRISE_FICHIER_INVALIDE,
+  /**
+   * Import du cahier refusé : au moins une ligne rejetée, rien n'est écrit (tout ou rien) ; data =
+   * rapport ligne par ligne (B41, lot 3).
+   */
+  REPRISE_IMPORT_REJETE,
+  /**
+   * Reprise déjà saisie autrement (B41, lot 3) : import refusé quand des soldes de départ (ou un
+   * import) existent, soldes refusés après un import ; data.mode = SOLDES | IMPORT. Évite le double
+   * comptage.
+   */
+  REPRISE_DEJA_SAISIE,
+  /** Fichier envoyé plus gros que la limite du serveur. */
+  FICHIER_TROP_VOLUMINEUX;
 
   /** Code générique correspondant à un statut HTTP (repli quand aucun code métier n'est fourni). */
   public static ErrorCode fromStatus(HttpStatusCode status) {

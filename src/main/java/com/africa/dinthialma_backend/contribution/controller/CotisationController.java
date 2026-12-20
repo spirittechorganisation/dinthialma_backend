@@ -13,8 +13,11 @@ import com.africa.dinthialma_backend.contribution.dto.CycleRecapCotisationRespon
 import com.africa.dinthialma_backend.contribution.dto.MembreTotalCotisationResponse;
 import com.africa.dinthialma_backend.contribution.dto.RecordCotisationRequest;
 import com.africa.dinthialma_backend.contribution.dto.RefuseCotisationRequest;
+import com.africa.dinthialma_backend.contribution.dto.SaisieGroupeeRequest;
+import com.africa.dinthialma_backend.contribution.dto.SaisieGroupeeResponse;
 import com.africa.dinthialma_backend.contribution.dto.UpdateCotisationRequest;
 import com.africa.dinthialma_backend.contribution.service.interfaces.CotisationService;
+import com.africa.dinthialma_backend.contribution.service.interfaces.SaisieGroupeeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -67,6 +70,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CotisationController {
 
   private final CotisationService cotisationService;
+  private final SaisieGroupeeService saisieGroupeeService;
   private final RequestHeaderParser headerParser;
 
   // ─── Liste ───────────────────────────────────────────────────────────────
@@ -288,6 +292,49 @@ public class CotisationController {
                 Constants.Status.CREATED,
                 ResponseMessageConstants.CONTRIBUTION_ADMIN_RECORD_SUCCESS,
                 response));
+  }
+
+  @PostMapping("/admin/lot")
+  @Operation(
+      summary = "Saisie groupée des encaissements (gestionnaire)",
+      description =
+          "🔒 Rôles : créateur de la tontine, SUPER_ADMIN. B49.\n\n"
+              + "Enregistre en un envoi l'encaissement de plusieurs membres (1 à 100 lignes), chaque"
+              + " ligne exactement comme `POST /cotisations/admin` : cotisation créée **VALIDE**,"
+              + " notification du membre, remise `TOUS_PAYES`, régularisation d'un tour remis.\n\n"
+              + "Le lot donne `cycleId`, `echeanceId` (défaut : échéance en cours),"
+              + " `methodePaiement` et `datePaiement` ; chaque ligne donne `membreId` et peut"
+              + " préciser `montant` (défaut : montant de la tontine, obligatoire si montant"
+              + " libre), `methodePaiement`, `referenceTransaction`, `note`.\n\n"
+              + "**Ligne par ligne** : une ligne refusée (déjà payée, membre inactif, montant ou"
+              + " moyen refusé…) n'annule pas les autres ; réponse toujours 200 avec `succes`,"
+              + " `cotisationId` ou `code` + `message` par ligne, et les totaux.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Lot traité (voir le résultat de chaque ligne)",
+        content = @Content(schema = @Schema(implementation = SaisieGroupeeResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Lot vide, plus de 100 lignes, ligne sans membreId, montant ≤ 0"),
+    @ApiResponse(responseCode = "401", description = "JWT manquant ou expiré"),
+    @ApiResponse(responseCode = "403", description = "Pas créateur ni SUPER_ADMIN"),
+    @ApiResponse(responseCode = "404", description = "Tontine introuvable"),
+  })
+  public ResponseEntity<CustomResponse> saisieGroupee(
+      @Parameter(description = "UUID de la tontine") @PathVariable UUID tontineId,
+      @RequestBody @Valid SaisieGroupeeRequest request,
+      HttpServletRequest httpRequest)
+      throws CustomException {
+    String keycloakId = headerParser.extractKeycloakId(httpRequest);
+    SaisieGroupeeResponse response =
+        saisieGroupeeService.enregistrer(keycloakId, tontineId, request);
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.CONTRIBUTION_SAISIE_GROUPEE,
+            response));
   }
 
   // ─── Validation ──────────────────────────────────────────────────────────

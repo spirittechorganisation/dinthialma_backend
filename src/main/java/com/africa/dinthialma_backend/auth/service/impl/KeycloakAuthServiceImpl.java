@@ -7,6 +7,8 @@ import com.africa.dinthialma_backend.auth.service.interfaces.KeycloakAuthService
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.UnAuthorizedException;
+import com.africa.dinthialma_backend.common.util.Masquage;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +57,8 @@ public class KeycloakAuthServiceImpl implements KeycloakAuthService {
   @Override
   public LoginResponse login(String username, String password, boolean horsLigne)
       throws CustomException {
-    log.debug("Tentative de connexion Keycloak pour l'utilisateur : {}", username);
+    log.debug(
+        "Tentative de connexion Keycloak pour l'utilisateur : {}", Masquage.identifiant(username));
 
     MultiValueMap<String, String> formData = new LinkedMultiValueMap<>();
     formData.add("grant_type", "password");
@@ -76,13 +79,14 @@ public class KeycloakAuthServiceImpl implements KeycloakAuthService {
               .retrieve()
               .body(LoginResponse.class);
 
-      log.info("Connexion Keycloak réussie pour l'utilisateur : {}", username);
+      log.info(
+          "Connexion Keycloak réussie pour l'utilisateur : {}", Masquage.identifiant(username));
       return response;
 
     } catch (HttpClientErrorException e) {
       log.warn(
           "Échec connexion Keycloak pour {} – status: {}, body: {}",
-          username,
+          Masquage.identifiant(username),
           e.getStatusCode(),
           e.getResponseBodyAsString());
       if (e.getStatusCode() == HttpStatus.UNAUTHORIZED) {
@@ -181,7 +185,7 @@ public class KeycloakAuthServiceImpl implements KeycloakAuthService {
 
   @Override
   public String createUser(RegisterCompleteRequest request) throws CustomException {
-    log.debug("Création utilisateur Keycloak : {}", request.getPhone());
+    log.debug("Création utilisateur Keycloak : {}", PhoneUtils.masquer(request.getPhone()));
 
     UserRepresentation userRep = new UserRepresentation();
     userRep.setUsername(request.getPhone());
@@ -218,7 +222,7 @@ public class KeycloakAuthServiceImpl implements KeycloakAuthService {
         String errorBody = response.readEntity(String.class);
         log.error(
             "Keycloak a refusé la création de l'utilisateur {} – status: {} – body: {}",
-            request.getPhone(),
+            PhoneUtils.masquer(request.getPhone()),
             response.getStatus(),
             errorBody);
         throw new CustomException(

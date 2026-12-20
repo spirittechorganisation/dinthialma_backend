@@ -13,10 +13,12 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.tontine.calendrier.EcheancesTour;
 import com.africa.dinthialma_backend.tontine.entity.EcheanceCycle;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -43,7 +45,39 @@ public interface CotisationMapper {
   @Mapping(target = "phone", source = "membre.user.phone")
   @Mapping(target = "accountStatus", source = "membre.user.accountStatus")
   @Mapping(target = "statutMembre", source = "membre.statut")
+  @Mapping(target = "nombreLignes", constant = "1")
+  @Mapping(target = "premiereDate", ignore = true)
+  @Mapping(target = "derniereDate", ignore = true)
   RepriseResponse.SoldeDepart toSoldeDepart(Cotisation cotisation);
+
+  /**
+   * Solde de départ d'un membre à partir de toutes ses lignes de reprise (B41, lot 3) : une seule
+   * en SOLDES ; en IMPORT, total de ses versements, avec leurs première et dernière dates. Id et
+   * note seulement quand il n'y a qu'une ligne.
+   */
+  default RepriseResponse.SoldeDepart toSoldeDepartMembre(List<Cotisation> lignes) {
+    Cotisation premiere = lignes.get(0);
+    RepriseResponse.SoldeDepart solde = toSoldeDepart(premiere);
+    if (lignes.size() == 1 && premiere.getDatePaiement() == null) {
+      return solde;
+    }
+    List<LocalDate> dates =
+        lignes.stream()
+            .map(Cotisation::getDatePaiement)
+            .filter(Objects::nonNull)
+            .map(LocalDateTime::toLocalDate)
+            .sorted()
+            .toList();
+    return solde.toBuilder()
+        .cotisationId(lignes.size() == 1 ? premiere.getId() : null)
+        .note(lignes.size() == 1 ? premiere.getNote() : null)
+        .montant(
+            lignes.stream().map(Cotisation::getMontant).reduce(BigDecimal.ZERO, BigDecimal::add))
+        .nombreLignes(lignes.size())
+        .premiereDate(dates.isEmpty() ? null : dates.get(0))
+        .derniereDate(dates.isEmpty() ? null : dates.get(dates.size() - 1))
+        .build();
+  }
 
   /** Échéance (heure de Dakar) avec son décalage horaire. */
   default OffsetDateTime versOffset(LocalDateTime dateHeure) {

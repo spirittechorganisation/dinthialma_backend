@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.notification.service;
 
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.contribution.codeList.CotisationStatut;
 import com.africa.dinthialma_backend.contribution.repository.CotisationRepository;
 import com.africa.dinthialma_backend.jackpot.service.interfaces.PrioriteJackpotService;
@@ -323,7 +324,10 @@ public class SchedulerService {
                 : estimerMontant(cycle);
         whatsappService.sendJackpotNotification(phone, tontineName, montant);
         log.info(
-            "Gagnant notifié – cycleId={} tontine={} phone={}", cycle.getId(), tontineName, phone);
+            "Gagnant notifié – cycleId={} tontine={} phone={}",
+            cycle.getId(),
+            tontineName,
+            PhoneUtils.masquer(phone));
       } catch (Exception e) {
         log.warn("Notif WA gagnant non envoyée – cycleId={} : {}", cycle.getId(), e.getMessage());
       }

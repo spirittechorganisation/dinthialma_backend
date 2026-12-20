@@ -28,4 +28,20 @@ public final class PhoneUtils {
     String trimmed = phone.trim();
     return trimmed.startsWith("+") ? trimmed.substring(1) : trimmed;
   }
+
+  /**
+   * Numéro masqué pour les journaux (B59, R1) : seuls les 3 premiers et les 2 derniers chiffres
+   * restent visibles, assez pour recouper un incident sans exposer le numéro.
+   *
+   * <pre>
+   * masquer("221770000101") → "221*******01"
+   * masquer("1234")         → "****"
+   * </pre>
+   */
+  public static String masquer(String phone) {
+    if (phone == null) return null;
+    String n = normalize(phone);
+    if (n.length() <= 6) return "*".repeat(n.length());
+    return n.substring(0, 3) + "*".repeat(n.length() - 5) + n.substring(n.length() - 2);
+  }
 }

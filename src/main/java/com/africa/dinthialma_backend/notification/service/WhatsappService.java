@@ -1,5 +1,7 @@
 package com.africa.dinthialma_backend.notification.service;
 
+import com.africa.dinthialma_backend.common.util.ClientsHttp;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import java.util.EnumSet;
 import java.util.Map;
@@ -36,6 +38,13 @@ public class WhatsappService {
   @Value("${openwa.categories:OTP,INVITATION,JACKPOT}")
   private Set<CategorieWhatsapp> categories = EnumSet.allOf(CategorieWhatsapp.class);
 
+  /**
+   * Affiche chaque code OTP en clair dans les logs, quel que soit le mode d'envoi ({@code
+   * dinthialma.otp.afficher-dans-logs}). Profil {@code local} uniquement : jamais en production.
+   */
+  @Value("${dinthialma.otp.afficher-dans-logs:false}")
+  private boolean afficherOtp;
+
   /** Vrai si les messages de cette famille partent réellement. */
   public boolean estActive(CategorieWhatsapp categorie) {
     return categories.contains(categorie);
@@ -44,7 +53,8 @@ public class WhatsappService {
   /** Envoie le message si sa famille est active, sinon l'ignore (trace en debug). */
   private void send(CategorieWhatsapp categorie, String phone, String message) {
     if (!estActive(categorie)) {
-      log.debug("WhatsApp {} désactivé – message non envoyé à {}", categorie, phone);
+      log.debug(
+          "WhatsApp {} désactivé – message non envoyé à {}", categorie, PhoneUtils.masquer(phone));
       return;
     }
     send(phone, message);
@@ -60,7 +70,8 @@ public class WhatsappService {
     send(CategorieWhatsapp.RAPPEL, phone, message);
   }
 
-  private final RestClient restClient = RestClient.create();
+  /** Délais d'expiration (B59, R2) : OpenWA lent ou bloqué ne retient plus l'appelant. */
+  private RestClient restClient = ClientsHttp.avecDelais();
 
   /**
    * Envoie un message WhatsApp via l'API OpenWA, sans filtre de famille. En mode mock, affiche le
@@ -88,14 +99,22 @@ public class WhatsappService {
           .body(Map.of("text", message))
           .retrieve()
           .toBodilessEntity();
-      log.info("WhatsApp envoyé à {} – message : {}", phone, message);
+      // B59, R1 : ni le texte (il peut contenir un code OTP) ni le numéro en clair
+      log.info("WhatsApp envoyé à {} ({} caractères)", PhoneUtils.masquer(phone), message.length());
     } catch (Exception e) {
-      log.error("Échec envoi WhatsApp à {} : {}", phone, e.getMessage());
+      // Pas e.getMessage() : il reprend l'URL, donc le numéro
+      log.error(
+          "Échec envoi WhatsApp à {} : {}",
+          PhoneUtils.masquer(phone),
+          e.getClass().getSimpleName());
     }
   }
 
   /** Envoie un OTP par WhatsApp. */
   public void sendOtp(String phone, String otp) {
+    if (afficherOtp) {
+      log.warn(">>> OTP [dev] {} : code {}", phone, otp);
+    }
     String message =
         "🔐 *Dinthialma* – Votre code de vérification : *"
             + otp

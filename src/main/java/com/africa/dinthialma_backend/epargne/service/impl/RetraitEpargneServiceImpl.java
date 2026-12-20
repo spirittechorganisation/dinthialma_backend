@@ -13,6 +13,7 @@ import com.africa.dinthialma_backend.common.security.AccessControl;
 import com.africa.dinthialma_backend.common.util.CsvExport;
 import com.africa.dinthialma_backend.common.util.CsvWriter;
 import com.africa.dinthialma_backend.common.util.FichierExport;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.contribution.codeList.CotisationStatut;
 import com.africa.dinthialma_backend.contribution.repository.CotisationRepository;
 import com.africa.dinthialma_backend.contribution.service.interfaces.RepriseService;
@@ -102,7 +103,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
   public RetraitEpargneResponse enregistrer(
       String keycloakId, UUID tontineId, RetraitRequests.Saisir request) throws CustomException {
     User caller = accessControl.utilisateur(keycloakId);
-    Tontine tontine = tontine(tontineId);
+    Tontine tontine = tontineVerrouillee(tontineId);
     assertGestionnaire(caller, tontine);
     verifierRetraitsOuverts(tontine);
     TontineMembre membre = membre(tontineId, request.getMembreId());
@@ -275,7 +276,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
   public RetraitEpargneResponse demander(
       String keycloakId, UUID tontineId, RetraitRequests.Demander request) throws CustomException {
     User caller = accessControl.utilisateur(keycloakId);
-    Tontine tontine = tontine(tontineId);
+    Tontine tontine = tontineVerrouillee(tontineId);
     TontineMembre membre = monMembership(caller, tontineId);
     verifierRetraitsOuverts(tontine);
     verifierNonSolde(membre);
@@ -316,7 +317,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
   public RetraitEpargneResponse accepter(String keycloakId, UUID tontineId, UUID retraitId)
       throws CustomException {
     User caller = accessControl.utilisateur(keycloakId);
-    Tontine tontine = tontine(tontineId);
+    Tontine tontine = tontineVerrouillee(tontineId);
     assertGestionnaire(caller, tontine);
     RetraitEpargne retrait = retrait(tontineId, retraitId);
     if (retrait.getStatut() != StatutRetrait.DEMANDE) {
@@ -359,7 +360,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
       String keycloakId, UUID tontineId, UUID retraitId, RetraitRequests.Remettre request)
       throws CustomException {
     User caller = accessControl.utilisateur(keycloakId);
-    Tontine tontine = tontine(tontineId);
+    Tontine tontine = tontineVerrouillee(tontineId);
     assertGestionnaire(caller, tontine);
     RetraitEpargne retrait = retrait(tontineId, retraitId);
     if (!EN_COURS.contains(retrait.getStatut())) {
@@ -386,7 +387,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
       String keycloakId, UUID tontineId, UUID retraitId, RetraitRequests.Refuser request)
       throws CustomException {
     User caller = accessControl.utilisateur(keycloakId);
-    Tontine tontine = tontine(tontineId);
+    Tontine tontine = tontineVerrouillee(tontineId);
     assertGestionnaire(caller, tontine);
     RetraitEpargne retrait = retrait(tontineId, retraitId);
     if (!EN_COURS.contains(retrait.getStatut())) {
@@ -464,7 +465,8 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
     try {
       envoi.accept(phone);
     } catch (RuntimeException e) {
-      log.warn("Notif WA retrait non envoyée pour {} : {}", phone, e.getMessage());
+      log.warn(
+          "Notif WA retrait non envoyée pour {} : {}", PhoneUtils.masquer(phone), e.getMessage());
     }
   }
 
@@ -569,7 +571,10 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
             montant.toPlainString(),
             soldeRestant.toPlainString());
       } catch (RuntimeException e) {
-        log.warn("Notif WA retrait non envoyée pour {} : {}", user.getPhone(), e.getMessage());
+        log.warn(
+            "Notif WA retrait non envoyée pour {} : {}",
+            PhoneUtils.masquer(user.getPhone()),
+            e.getMessage());
       }
     }
   }
@@ -581,7 +586,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
       String keycloakId, UUID tontineId, UUID retraitId, RetraitRequests.Annuler request)
       throws CustomException {
     User caller = accessControl.utilisateur(keycloakId);
-    Tontine tontine = tontine(tontineId);
+    Tontine tontine = tontineVerrouillee(tontineId);
     RetraitEpargne retrait = retrait(tontineId, retraitId);
     boolean gestionnaire = estGestionnaire(caller, tontine);
     boolean demandeur = retrait.getMembre().getUser().getId().equals(caller.getId());
@@ -778,6 +783,16 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
     return SoldeEpargne.solde(
         cotisationRepository.sumMontantValideByTontineAndMembre(tontineId, membreId),
         retraitRepository.sumRemisByMembre(membreId));
+  }
+
+  /**
+   * Tontine verrouillée jusqu'à la fin de la transaction (B59, R4) : saisies, demandes, remises et
+   * annulations de retraits passent une à une, donc un double clic ne crée pas deux retraits et
+   * deux partiels concurrents ne dépassent pas le solde (lu après le verrou).
+   */
+  private Tontine tontineVerrouillee(UUID tontineId) throws CustomException {
+    tontineRepository.verrouiller(tontineId);
+    return tontine(tontineId);
   }
 
   private Tontine tontine(UUID tontineId) throws CustomException {

@@ -7,6 +7,7 @@ import com.africa.dinthialma_backend.support.AbstractIntegrationTest;
 import com.africa.dinthialma_backend.support.ApiClient.Reponse;
 import com.africa.dinthialma_backend.support.TestDataFactory;
 import com.africa.dinthialma_backend.support.TestDataFactory.TontineEnCours;
+import com.africa.dinthialma_backend.support.TestDataFactory.Utilisateur;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -166,6 +167,65 @@ class CotisationParcoursIT extends AbstractIntegrationTest {
                         g)
                     .data()))
         .containsExactly(c2.path("id").asText());
+  }
+
+  @Test
+  @DisplayName(
+      "saisie groupée (B49) : une ligne par membre, échecs indépendants, cotisations VALIDE et"
+          + " membre notifié ; lot vide 400 ; tiers 403")
+  void saisieGroupee() {
+    TontineEnCours t = donnees.tontineEnCours("Saisie groupée");
+    String g = t.gestionnaire().jeton();
+    Utilisateur binta = donnees.inscrire("Binta");
+    String bintaId = donnees.ajouterMembre(g, t.tontineId(), binta.phone()).path("id").asText();
+    String inconnu = UUID.randomUUID().toString();
+    Map<String, Object> lot =
+        Map.of(
+            "cycleId",
+            t.cycleId(),
+            "methodePaiement",
+            "CASH",
+            "lignes",
+            List.of(
+                Map.of("membreId", t.membreId()),
+                Map.of("membreId", bintaId, "montant", MONTANT, "note", "reçu au marché"),
+                Map.of("membreId", t.membreId()),
+                Map.of("membreId", inconnu)));
+
+    Reponse rep = api.post(cotisations(t) + "/admin/lot", g, lot);
+
+    assertThat(rep.statut()).isEqualTo(200);
+    JsonNode d = rep.data();
+    assertThat(d.path("total").asInt()).isEqualTo(4);
+    assertThat(d.path("enregistrees").asInt()).isEqualTo(2);
+    assertThat(d.path("echecs").asInt()).isEqualTo(2);
+    assertThat(d.path("montantTotal").asInt()).isEqualTo(2 * MONTANT);
+    JsonNode r = d.path("resultats");
+    assertThat(r.get(0).path("statut").asText()).isEqualTo("VALIDE");
+    assertThat(r.get(1).path("succes").asBoolean()).isTrue();
+    assertThat(r.get(2).path("code").asText()).isEqualTo("COTISATION_ALREADY_EXISTS");
+    assertThat(r.get(3).path("code").asText()).isEqualTo("NOT_FOUND");
+    assertThat(r.get(3).path("ligne").asInt()).isEqualTo(4);
+
+    JsonNode cotisation =
+        api.get(cotisations(t) + "/" + r.get(1).path("cotisationId").asText(), g).data();
+    assertThat(cotisation.path("statut").asText()).isEqualTo("VALIDE");
+    assertThat(cotisation.path("origine").asText()).isEqualTo("SAISIE");
+    assertThat(cotisation.path("note").asText()).isEqualTo("reçu au marché");
+    JsonNode notifs = api.get("/v1/notifications?size=50", t.membre().jeton()).data();
+    assertThat(
+            StreamSupport.stream(notifs.path("content").spliterator(), false)
+                .anyMatch(n -> "COTISATION_VALIDEE".equals(n.path("type").asText())))
+        .isTrue();
+
+    assertThat(
+            api.post(
+                    cotisations(t) + "/admin/lot",
+                    g,
+                    Map.of("cycleId", t.cycleId(), "lignes", List.of()))
+                .code())
+        .isEqualTo("VALIDATION_ERROR");
+    assertThat(api.post(cotisations(t) + "/admin/lot", binta.jeton(), lot).statut()).isEqualTo(403);
   }
 
   @Test

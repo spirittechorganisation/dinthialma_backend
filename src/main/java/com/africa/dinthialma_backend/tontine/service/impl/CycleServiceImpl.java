@@ -14,6 +14,7 @@ import com.africa.dinthialma_backend.common.exception.ForbiddenException;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.util.Fuseau;
 import com.africa.dinthialma_backend.common.util.Montants;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.contribution.codeList.CotisationStatut;
 import com.africa.dinthialma_backend.contribution.codeList.Ponctualite;
 import com.africa.dinthialma_backend.contribution.dto.EtatTour;
@@ -1077,7 +1078,7 @@ public class CycleServiceImpl implements CycleService {
       } catch (Exception e) {
         log.warn(
             "Notif WA distribution finale non envoyée pour {} : {}",
-            dist.getPhone(),
+            PhoneUtils.masquer(dist.getPhone()),
             e.getMessage());
       }
     }
@@ -1108,6 +1109,9 @@ public class CycleServiceImpl implements CycleService {
     Tontine tontine = findTontineById(tontineId);
     assertIsCreatorOrSuperAdmin(caller, tontine);
 
+    // B59, R3 : une seule désignation à la fois par tontine (double clic sur « tirage ») ; le
+    // contrôle « tour sans gagnant » et les éligibles sont lus après le verrou, donc à jour
+    tontineRepository.verrouiller(tontineId);
     CycleTontine cycle = cycleOuvertALaDesignation(tontine, cycleId);
 
     List<TontineMembre> eligibles = eligibles(tontineId);
