@@ -186,6 +186,7 @@
 | `/dashboard/users/{id}/enable` | POST | ❌ | ✅ | Réactiver un compte |
 | `/dashboard/users/{id}/roles` | PUT | ❌ | ✅ | Modifier les rôles |
 | `/dashboard/contributions` | GET | ❌ | ✅ | Toutes cotisations (pageable, filtres cumulables `?statut=` `?tontineId=`) |
+| `/envois` | GET | ❌ | ✅ | Journal des envois WhatsApp / SMS (B59, R6) : pageable (tri `createdAt` DESC), filtres `?statut=` (multi : ENVOYE \| ECHEC \| IGNORE \| SIMULE), `?canal=`, `?famille=`, `?userId=` ou `?telephone=` (inconnu = vide), `?du=&au=` inclus ; numéro masqué, jamais le texte ; 90 jours |
 | `/my-dashboard` | GET | ✅ | ✅ | Métriques de l'admin pour ses tontines (`tontines` = `PagedModel`) + agrégats globaux : `nombreTontinesGerees`, `montantTotalValide`, `totalMembres`, `totalCotisationsEnAttente/EnRetard`, `totalDemandesEnAttente`, `totalCollecteToursEnCours`, `totalAttenduToursEnCours` ; par tontine : `gagnantsADesigner`, `demandesEnAttente`, `prioritesEnAttente`, `retraitsEnAttente` (B42 lot 2), `toursARemettre` (tours EN_COURS antérieurs au tour en cours, B33 lot 3) + `cycleEnCours` (le plus récent des tours EN_COURS ; `montantCollecte`, `montantEnAttente`, `montantAttendu` = `montantJackpotPrevu` sur le tour complet, `tousPayes`, `nombreEcheances`, `numeroEcheanceCourante`, `membresAyantPaye` / `membresEnAttente` sur l'échéance courante, `membresActifs`) (B32) |
 
 ### 🙋 Mon espace (`/v1/me`)
@@ -313,15 +314,15 @@ src/main/java/com/africa/dinthialma_backend/
 │       ├── interfaces/ CotisationService, SuiviTourService, RepriseService
 │       └── impl/       CotisationServiceImpl, SuiviTourServiceImpl, RepriseServiceImpl
 ├── notification/   ✅ SMS (LAfricaMobile) + notifications in-app
-│   ├── codeList/       NotificationType (33 valeurs)
-│   ├── controller/     NotificationController
-│   ├── dto/            NotificationResponse
-│   ├── entity/         UserNotification
-│   ├── repository/     NotificationRepository
+│   ├── codeList/       NotificationType (33 valeurs), CanalEnvoi, StatutEnvoi, TypeMessage, StatutRappel
+│   ├── controller/     NotificationController, EnvoiMessageController (B59)
+│   ├── dto/            NotificationResponse, EnvoiMessageResponse, FiltresEnvois
+│   ├── entity/         UserNotification, RappelEnvoye, EnvoiMessage (B59)
+│   ├── repository/     NotificationRepository, RappelEnvoyeRepository, EnvoiMessageRepository
 │   └── service/
-│       ├── interfaces/ NotificationService
-│       ├── impl/       NotificationServiceImpl
-│       └── (directs)   SmsService, WhatsappService, SchedulerService
+│       ├── interfaces/ NotificationService, JournalEnvois, EnvoiMessageService
+│       ├── impl/       NotificationServiceImpl, JournalEnvoisImpl, EnvoiMessageServiceImpl
+│       └── (directs)   SmsService, WhatsappService, SchedulerService, RappelsEcheanceService, JournalRappels
 ├── me/             ✅ Vues transverses de l'utilisateur connecté (/v1/me, /v1/qr)
 │   ├── codeList/       StatutCotisationDue, ModeActivite, TypeActivite
 │   ├── controller/     MeController, QrController, CompteController
@@ -456,6 +457,10 @@ avec `CsvExport.reponse(fichier)`.
   `RETRAIT_DEJA_EN_COURS`…), sinon `CONFLICT`. Tout nouvel index unique métier y est ajouté.
 - **Écritures concurrentes sur une cotisation** (B59, R9) : valider, refuser et corriger prennent
   `TontineRepository.verrouiller` avant de relire la cotisation (même ordre que la remise : tontine puis cotisations).
+- **Notifications in-app** (B59, R11) : `notify()` rejoint la transaction de l'appelant ; il ne doit jamais faire échouer
+  l'opération métier. Destinataire ou type absent : ignoré **sans appel au repository** (une exception levée par un
+  repository marque la transaction « rollback-only », même attrapée) ; titre et corps ramenés à leur colonne (200 / 500,
+  « … ») pour qu'aucune erreur n'apparaisse au commit.
 - **Journaux** (B59, R10) : jamais de numéro ni d'e-mail en clair, à tout niveau : `PhoneUtils.masquer(phone)`
   (`221*******01`) ou `Masquage.identifiant(identifiant)` (numéro ou e-mail : `a***@exemple.sn`).
 
@@ -652,7 +657,9 @@ obligatoire** : sans Docker démarré, le build échoue (les `*IT` ne sont jamai
 
 | V052 | `moyens_remise_epargne.sql` | B57 lot 3 : `distributions_evenementielles.moyen_remise`, `frais_remise`, `montant_verse` ; `retraits_epargne.frais_remise`, `montant_verse` (vides avant V052) |
 
-Prochaine version disponible : **V053**
+| V053 | `journal_envois_messages.sql` | B59 R6–R7 : table `envois_messages` (canal, famille, type, user_id, tontine_id, statut, erreur, duree_ms ; ni texte ni numéro ; purge 90 jours) ; `rappels_envoyes.statut`, `tentatives` (reprise ENVOYE, 1) |
+
+Prochaine version disponible : **V054**
 
 ---
 
@@ -889,9 +896,9 @@ cd docker && docker compose up -d
 | `KEYCLOAK_CLIENT_SECRET` | – | **Requis** |
 | `KEYCLOAK_ADMIN_USER` | `admin` | Admin realm master (KeycloakClientConfig) |
 | `KEYCLOAK_ADMIN_PASSWORD` | `admin` | Admin realm master |
-| `BOOTSTRAP_ENABLED` | `true` | Créer SUPER_ADMIN au 1er démarrage |
+| `BOOTSTRAP_ENABLED` | `true` | Créer SUPER_ADMIN au 1er démarrage ; profil `docker` : refusé si `BOOTSTRAP_SUPER_ADMIN_PASSWORD` est vide ou `password123` (B59, R12) |
 | `BOOTSTRAP_SUPER_ADMIN_PHONE` | `221783703310` | Sans le `+` |
-| `TOKEN_ENCRYPTION_KEY` | *(dev default)* | Clé AES-256 pour refresh tokens |
+| `TOKEN_ENCRYPTION_KEY` | *(dev default)* | Clé AES-256 pour refresh tokens ; profil `docker` (production) : le backend **refuse de démarrer** si elle est vide, égale à la clé de développement ou de moins de 32 caractères (`GardeSecretsProduction`, B59, R12) ; la changer déconnecte les appareils de confiance (B53) |
 | `OPENWA_CATEGORIES` | `OTP,INVITATION,JACKPOT` | Familles de messages WhatsApp réellement envoyées (voir ci-dessous) |
 | `SCHEDULING_POOL_SIZE` | `4` | Fils des tâches planifiées (`@Scheduled`) : une tâche lente ne retarde pas les autres |
 
@@ -917,6 +924,21 @@ OTP) **ni le numéro en clair** (`PhoneUtils.masquer` : `221*******01`) ; en éc
 (son message reprend l'URL : numéro, mot de passe LAfricaMobile). Clients HTTP sortants : `ClientsHttp.avecDelais()`
 (connexion 3 s, lecture 10 s), jamais `RestClient.create()`. Le mode mock (`openwa.mock`, `lam.sms.mock`, développement)
 affiche toujours le message complet.
+
+**Après le commit et journal des envois (B59, R5–R7)** :
+- **R5** : tout message WhatsApp / SMS part **après le commit** de la transaction en cours (`ApresCommit`, dans
+  `common/util`), synchrone, dans la même requête ; sans transaction, tout de suite. Opération annulée : rien ne
+  part. Exception : `sendRappelEcheance` part tout de suite et renvoie son `StatutEnvoi` (sa réservation est déjà
+  validée dans sa propre transaction ; l'issue sert à R7).
+- **R6** : chaque essai est écrit dans `envois_messages` (`JournalEnvois`, transaction séparée, n'échoue jamais) :
+  `ENVOYE`, `ECHEC` (type d'exception), `IGNORE` (famille désactivée, ou opération annulée), `SIMULE` (mock). Ni
+  texte ni numéro : l'utilisateur est retrouvé par son numéro. Console : `GET /v1/admin/envois` (SUPER_ADMIN).
+  Purge physique des lignes de plus de 90 jours, chaque nuit à 3h30. `tontine_id` n'est pas encore renseigné.
+- **R7** : un rappel d'échéance WhatsApp en échec (`rappels_envoyes.statut = ECHEC`) est rouvert par la réservation
+  du passage suivant (`ON CONFLICT … DO UPDATE … WHERE statut = 'ECHEC' AND tentatives < 3`), tant que la fenêtre
+  du rappel est ouverte : **3 essais** au plus. In-app : `ENVOYE` dès la réservation.
+- Tout nouveau message WhatsApp passe par une méthode de `WhatsappService` qui porte sa famille **et** son
+  `TypeMessage`.
 
 ---
 
@@ -1075,6 +1097,8 @@ affiche toujours le message complet.
       versé dans /me/jackpots, schémas OpenAPI dédoublonnés (GagnantCycleInfo, Demande/Refus…),
       data.moyensAcceptes sur tous les MOYEN_REMISE_NON_ACCEPTE                          ✅
   B41 lot 3 : import du cahier détaillé (CSV, tout ou rien, simulation, annulation), sans migration ✅
+  B59 fiabilité : R1–R4, R7b, R8–R10 (verrous, journaux masqués, 409 sur doublon) ; R5–R7 envoi après
+      commit, journal des envois + console, rappels retentés 3 fois (V053)               ✅
   B42 lot 3 (règles délai/frais, export, activité)                                    🔲
 ```
 

@@ -1,10 +1,18 @@
 package com.africa.dinthialma_backend.notification.service;
 
+import com.africa.dinthialma_backend.common.util.ApresCommit;
 import com.africa.dinthialma_backend.common.util.ClientsHttp;
 import com.africa.dinthialma_backend.common.util.PhoneUtils;
+import com.africa.dinthialma_backend.notification.codeList.CanalEnvoi;
+import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
+import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
+import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
+import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois;
+import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois.Trace;
 import java.net.URI;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -38,26 +46,43 @@ public class SmsService {
   @Value("${lam.sms.mock:false}")
   private boolean mock;
 
+  /** Journal des envois (B59, R6) ; aucun hors de Spring (tests unitaires). */
+  @Autowired private JournalEnvois journalEnvois = JournalEnvois.AUCUN;
+
   /** Délais d'expiration (B59, R2). */
   private RestClient restClient = ClientsHttp.avecDelais();
 
   /**
-   * Envoie un SMS via LAfricaMobile. En mode mock ({@code lam.sms.mock=true}), affiche le message
-   * dans les logs.
+   * Envoie un SMS via LAfricaMobile après le commit de l'opération en cours (B59, R5) ; opération
+   * annulée : rien ne part. En mode mock ({@code lam.sms.mock=true}), affiche le message dans les
+   * logs.
    *
    * @param to numéro de téléphone destinataire (format international, ex: +221700000000)
    * @param message contenu du SMS (max 160 caractères pour 1 SMS)
    */
   public void send(String to, String message) {
+    send(null, TypeMessage.LIBRE, to, message);
+  }
+
+  private void send(CategorieWhatsapp famille, TypeMessage type, String to, String message) {
+    ApresCommit.executer(
+        () -> envoyer(famille, type, to, message),
+        () -> tracer(famille, type, to, StatutEnvoi.IGNORE, WhatsappService.OPERATION_ANNULEE, 0));
+  }
+
+  /** Appel au fournisseur, journalisé (B59, R6). Jamais d'exception. */
+  private void envoyer(CategorieWhatsapp famille, TypeMessage type, String to, String message) {
     if (mock) {
       log.info("╔══════════════════════════════════════════╗");
       log.info("║            SMS MOCK (non envoyé)         ║");
       log.info("║  À      : {}", to);
       log.info("║  Message: {}", message);
       log.info("╚══════════════════════════════════════════╝");
+      tracer(famille, type, to, StatutEnvoi.SIMULE, null, 0);
       return;
     }
 
+    long debut = System.nanoTime();
     try {
       // Encodage strict et unique des paramètres (le message contient « : », « + », accents…)
       URI uri =
@@ -80,18 +105,36 @@ public class SmsService {
       restClient.get().uri(uri).retrieve().toBodilessEntity();
       // B59, R1 : ni le texte (code OTP) ni le numéro en clair
       log.info("SMS envoyé à {} ({} caractères)", PhoneUtils.masquer(to), message.length());
+      tracer(famille, type, to, StatutEnvoi.ENVOYE, null, millisDepuis(debut));
 
     } catch (Exception e) {
       // SMS non bloquant – on log l'erreur sans la propager
       // Pas e.getMessage() : il reprend l'URL, donc le mot de passe du compte et le numéro
       log.error("Échec envoi SMS à {} : {}", PhoneUtils.masquer(to), e.getClass().getSimpleName());
+      tracer(
+          famille, type, to, StatutEnvoi.ECHEC, e.getClass().getSimpleName(), millisDepuis(debut));
     }
+  }
+
+  private void tracer(
+      CategorieWhatsapp famille,
+      TypeMessage type,
+      String to,
+      StatutEnvoi statut,
+      String erreur,
+      long dureeMs) {
+    journalEnvois.enregistrer(
+        new Trace(CanalEnvoi.SMS, famille, type, to, statut, erreur, dureeMs));
+  }
+
+  private static long millisDepuis(long debutNanos) {
+    return (System.nanoTime() - debutNanos) / 1_000_000;
   }
 
   /** Envoie un OTP par SMS. */
   public void sendOtp(String phone, String otp) {
     String message = "Votre code Dinthialma : " + otp + ". Valable 10 minutes.";
-    send(phone, message);
+    send(CategorieWhatsapp.OTP, TypeMessage.OTP, phone, message);
   }
 
   /** Envoie un rappel de cotisation. */
@@ -102,7 +145,7 @@ public class SmsService {
             + " pour la tontine "
             + tontineName
             + " est due. Merci de régler rapidement.";
-    send(phone, message);
+    send(CategorieWhatsapp.RAPPEL, TypeMessage.RAPPEL_COTISATION, phone, message);
   }
 
   /** Informe un nouveau membre pré-inscrit qu'il a été ajouté à une tontine. */
@@ -111,7 +154,7 @@ public class SmsService {
         "Vous avez été ajouté à la tontine \""
             + tontineName
             + "\" sur Dinthialma. Inscrivez-vous sur l'application pour suivre vos cotisations.";
-    send(phone, message);
+    send(CategorieWhatsapp.INVITATION, TypeMessage.INVITATION_TONTINE, phone, message);
   }
 
   /** Notifie le bénéficiaire du prochain jackpot. */
@@ -122,6 +165,6 @@ public class SmsService {
             + ". Montant prévu : "
             + amount
             + ".";
-    send(phone, message);
+    send(CategorieWhatsapp.JACKPOT, TypeMessage.JACKPOT, phone, message);
   }
 }
