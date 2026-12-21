@@ -61,7 +61,7 @@ public class AdhesionController {
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
-        description = "Invitation",
+        description = "Invitation ",
         content = @Content(schema = @Schema(implementation = InvitationResponse.class))),
     @ApiResponse(responseCode = "400", description = "Tontine fermée (TONTINE_NOT_OPEN)"),
     @ApiResponse(responseCode = "403", description = "Accès interdit"),
