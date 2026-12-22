@@ -34,6 +34,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -181,17 +183,55 @@ class MessagerieServicesTest {
       assertThat(requetes.get(1)).contains("Cotisation validée");
     }
 
+    private WhatsappService avecProfils(boolean reglage, String... profils) {
+      WhatsappService s = whatsapp(false, base);
+      ReflectionTestUtils.setField(s, "afficherOtp", reglage);
+      MockEnvironment env = new MockEnvironment();
+      env.setActiveProfiles(profils);
+      ReflectionTestUtils.setField(s, "environnement", env);
+      return s;
+    }
+
     @Test
-    @DisplayName("OTP affiché en clair dans les logs seulement si le réglage local est activé")
+    @DisplayName(
+        "ligne OTP de dev : profil local + réglage, numéro masqué (******01), code visible")
     void otpDansLesLogs(CapturedOutput sortie) {
       whatsapp(false, base).sendOtp("221770000001", "111111");
       assertThat(sortie.getAll()).doesNotContain("OTP [dev]");
 
-      WhatsappService s = whatsapp(false, base);
-      ReflectionTestUtils.setField(s, "afficherOtp", true);
-      s.sendOtp("221770000002", "222222");
-      assertThat(sortie.getAll()).contains("OTP [dev]", "221770000002", "222222");
-      assertThat(requetes).hasSize(2);
+      avecProfils(false, "local").sendOtp("221770000003", "333333");
+      assertThat(sortie.getAll()).doesNotContain("OTP [dev]");
+
+      avecProfils(true, "local").sendOtp("221770000002", "222222");
+      assertThat(sortie.getAll())
+          .contains("OTP [dev] ******02 : code 222222")
+          .doesNotContain("221770000002");
+      assertThat(requetes).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("ligne OTP jamais émise en production (profil docker), même réglage activé")
+    void otpJamaisEnProduction(CapturedOutput sortie) {
+      avecProfils(true, "docker").sendOtp("221770000004", "444444");
+      avecProfils(true, "local", "docker").sendOtp("221770000005", "555555");
+      avecProfils(true).sendOtp("221770000006", "666666");
+      assertThat(sortie.getAll()).doesNotContain("OTP [dev]", "444444", "555555", "666666");
+      assertThat(requetes).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("configuration de production : le réglage d'affichage des OTP n'y est pas activé")
+    void configurationProduction() throws IOException {
+      String docker =
+          new String(
+              new ClassPathResource("application-docker.yml").getInputStream().readAllBytes(),
+              StandardCharsets.UTF_8);
+      String commune =
+          new String(
+              new ClassPathResource("application.yml").getInputStream().readAllBytes(),
+              StandardCharsets.UTF_8);
+      assertThat(docker).doesNotContain("afficher-dans-logs");
+      assertThat(commune).doesNotContain("afficher-dans-logs");
     }
 
     @Test

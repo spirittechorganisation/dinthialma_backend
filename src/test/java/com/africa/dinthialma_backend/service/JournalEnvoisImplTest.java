@@ -120,4 +120,44 @@ class JournalEnvoisImplTest {
     when(transactionManager.getTransaction(any())).thenThrow(new IllegalStateException("pool"));
     assertThatCode(() -> journal.enregistrer(trace)).doesNotThrowAnyException();
   }
+
+  @Test
+  @DisplayName("erreur : numéro ou e-mail glissé par le fournisseur masqué avant écriture")
+  void erreurSansNumero() {
+    when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+    when(userRepository.findByPhone("221700000099")).thenReturn(Optional.empty());
+
+    journal.enregistrer(
+        new Trace(
+            CanalEnvoi.WHATSAPP,
+            CategorieWhatsapp.OTP,
+            TypeMessage.OTP,
+            "221700000099",
+            StatutEnvoi.ECHEC,
+            "404 on POST http://openwa/message/sendText/221700000099@c.us, contact +221 70 000 00 98,"
+                + " numéro 221700000097, admin awa.diop@exemple.sn, ResourceAccessException",
+            30));
+
+    String erreur = enregistre().getErreur();
+    assertThat(erreur)
+        .doesNotContain("221700000099", "70 000 00 98", "221700000097", "awa.diop")
+        .contains("@c.us", "221*******97", "a***@exemple.sn", "ResourceAccessException");
+    assertThat(erreur).doesNotContainPattern("\\d{8,}");
+  }
+
+  @Test
+  @DisplayName("erreur ordinaire (type d'exception) conservée telle quelle")
+  void erreurOrdinaire() {
+    when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+    journal.enregistrer(
+        new Trace(
+            CanalEnvoi.SMS,
+            null,
+            TypeMessage.LIBRE,
+            null,
+            StatutEnvoi.ECHEC,
+            "HttpServerErrorException",
+            5));
+    assertThat(enregistre().getErreur()).isEqualTo("HttpServerErrorException");
+  }
 }

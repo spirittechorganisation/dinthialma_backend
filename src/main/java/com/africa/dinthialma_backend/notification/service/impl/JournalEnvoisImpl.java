@@ -1,9 +1,13 @@
 package com.africa.dinthialma_backend.notification.service.impl;
 
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
+import com.africa.dinthialma_backend.common.util.Masquage;
+import com.africa.dinthialma_backend.common.util.PhoneUtils;
 import com.africa.dinthialma_backend.notification.entity.EnvoiMessage;
 import com.africa.dinthialma_backend.notification.repository.EnvoiMessageRepository;
 import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -59,9 +63,34 @@ public class JournalEnvoisImpl implements JournalEnvois {
                 ? null
                 : userRepository.findByPhone(trace.telephone()).orElse(null))
         .statut(trace.statut())
-        .erreur(tronquer(trace.erreur()))
+        .erreur(tronquer(masquerIdentifiants(trace.erreur())))
         .dureeMs(trace.dureeMs())
         .build();
+  }
+
+  /** Adresse e-mail, ou identifiant de discussion OpenWA ({@code 221770000001@c.us}). */
+  private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+");
+
+  /**
+   * Numéro de 8 à 15 chiffres, éventuellement précédé de « + » ou coupé d'espaces, points, tirets.
+   */
+  private static final Pattern NUMERO = Pattern.compile("\\+?\\d(?:[ .-]?\\d){7,14}");
+
+  /**
+   * Garde-fou (B59, décision du 2026-12-22) : la colonne {@code erreur} ne contient jamais de
+   * numéro ni d'e-mail, même si un fournisseur en glisse un dans son message d'erreur ; masqués
+   * avant écriture ({@link Masquage#identifiant}, {@link PhoneUtils#masquer}).
+   */
+  static String masquerIdentifiants(String erreur) {
+    if (erreur == null) return null;
+    String sansEmail =
+        EMAIL
+            .matcher(erreur)
+            .replaceAll(m -> Matcher.quoteReplacement(Masquage.identifiant(m.group())));
+    return NUMERO
+        .matcher(sansEmail)
+        .replaceAll(
+            m -> Matcher.quoteReplacement(PhoneUtils.masquer(m.group().replaceAll("\\D", ""))));
   }
 
   private static String tronquer(String erreur) {

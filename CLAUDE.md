@@ -923,7 +923,7 @@ WhatsApp passe par une méthode de `WhatsappService` rattachée à une famille (
 OTP) **ni le numéro en clair** (`PhoneUtils.masquer` : `221*******01`) ; en échec, le type d'exception seulement
 (son message reprend l'URL : numéro, mot de passe LAfricaMobile). Clients HTTP sortants : `ClientsHttp.avecDelais()`
 (connexion 3 s, lecture 10 s), jamais `RestClient.create()`. Le mode mock (`openwa.mock`, `lam.sms.mock`, développement)
-affiche toujours le message complet.
+affiche toujours le message complet. Ligne `OTP [dev] ******01 : code …` : réglage `dinthialma.otp.afficher-dans-logs` **et** profil `local` sans `docker` (jamais en production).
 
 **Après le commit et journal des envois (B59, R5–R7)** :
 - **R5** : tout message WhatsApp / SMS part **après le commit** de la transaction en cours (`ApresCommit`, dans
@@ -933,7 +933,7 @@ affiche toujours le message complet.
 - **R6** : chaque essai est écrit dans `envois_messages` (`JournalEnvois`, transaction séparée, n'échoue jamais) :
   `ENVOYE`, `ECHEC` (type d'exception), `IGNORE` (famille désactivée, ou opération annulée), `SIMULE` (mock). Ni
   texte ni numéro : l'utilisateur est retrouvé par son numéro. Console : `GET /v1/admin/envois` (SUPER_ADMIN).
-  Purge physique des lignes de plus de 90 jours, chaque nuit à 3h30. `tontine_id` n'est pas encore renseigné.
+  Purge physique des lignes de plus de 90 jours, chaque nuit à 3h30. `tontine_id` laissé vide (décision du 2026-12-22) ; colonne `erreur` : numéros et e-mails masqués avant écriture.
 - **R7** : un rappel d'échéance WhatsApp en échec (`rappels_envoyes.statut = ECHEC`) est rouvert par la réservation
   du passage suivant (`ON CONFLICT … DO UPDATE … WHERE statut = 'ECHEC' AND tentatives < 3`), tant que la fenêtre
   du rappel est ouverte : **3 essais** au plus. In-app : `ENVOYE` dès la réservation.

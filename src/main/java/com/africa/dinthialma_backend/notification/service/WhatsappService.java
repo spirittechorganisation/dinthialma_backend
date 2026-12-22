@@ -15,6 +15,8 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -46,11 +48,23 @@ public class WhatsappService {
   private Set<CategorieWhatsapp> categories = EnumSet.allOf(CategorieWhatsapp.class);
 
   /**
-   * Affiche chaque code OTP en clair dans les logs, quel que soit le mode d'envoi ({@code
-   * dinthialma.otp.afficher-dans-logs}). Profil {@code local} uniquement : jamais en production.
+   * Affiche chaque code OTP dans les logs, quel que soit le mode d'envoi ({@code
+   * dinthialma.otp.afficher-dans-logs}), numéro masqué (B59, décision du 2026-12-22). Sans effet
+   * hors du profil {@code local} (développement), même si le réglage est activé : voir {@link
+   * #afficherOtpDansLogs()}.
    */
   @Value("${dinthialma.otp.afficher-dans-logs:false}")
   private boolean afficherOtp;
+
+  /** Profil de développement, le seul où la ligne OTP peut être émise. */
+  static final String PROFIL_DEV = "local";
+
+  /** Profil de production. */
+  static final String PROFIL_PROD = "docker";
+
+  /** Profils actifs ; aucun hors de Spring (ligne OTP jamais émise). */
+  @Autowired(required = false)
+  private Environment environnement;
 
   static final String FAMILLE_DESACTIVEE = "Famille désactivée";
   static final String OPERATION_ANNULEE = "Opération annulée avant le commit";
@@ -176,10 +190,27 @@ public class WhatsappService {
     return (System.nanoTime() - debutNanos) / 1_000_000;
   }
 
+  /**
+   * Vrai seulement si le réglage est activé <b>et</b> que le profil de développement est actif sans
+   * le profil de production : un réglage oublié en production n'affiche jamais de code.
+   */
+  boolean afficherOtpDansLogs() {
+    return afficherOtp
+        && environnement != null
+        && environnement.acceptsProfiles(Profiles.of(PROFIL_DEV))
+        && !environnement.acceptsProfiles(Profiles.of(PROFIL_PROD));
+  }
+
+  /** Numéro réduit à ses deux derniers chiffres ({@code ******01}), longueur non révélée. */
+  static String masquerSaufDeuxDerniers(String phone) {
+    if (phone == null || phone.length() < 2) return "******";
+    return "******" + phone.substring(phone.length() - 2);
+  }
+
   /** Envoie un OTP par WhatsApp. */
   public void sendOtp(String phone, String otp) {
-    if (afficherOtp) {
-      log.warn(">>> OTP [dev] {} : code {}", phone, otp);
+    if (afficherOtpDansLogs()) {
+      log.warn(">>> OTP [dev] {} : code {}", masquerSaufDeuxDerniers(phone), otp);
     }
     String message =
         "🔐 *Dinthialma* – Votre code de vérification : *"
