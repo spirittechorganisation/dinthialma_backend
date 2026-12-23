@@ -57,7 +57,9 @@ public class DistributionFinaleResponse {
   @Schema(description = "Lignes visibles par l'appelant (toutes, ou la sienne pour un membre)")
   private List<Ligne> lignes;
 
-  @Schema(description = "Part d'un membre dans la distribution finale")
+  @Schema(
+      name = "LigneDistributionFinale",
+      description = "Part d'un membre dans la distribution finale")
   @Getter
   @Builder
   public static class Ligne {
