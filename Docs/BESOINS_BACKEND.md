@@ -43,7 +43,7 @@
 | B26 | Rythme libre (« tous les 3 jours ») + jour et heure d'échéance + rappels avant échéance | Créer, Modifier, Réglages, Fiche, Tours | P1 |
 | B27 | Amendes de retard (tontines rotatives), avec validation du gestionnaire | Réglages, À valider, Fiche, Payer, Mes tontines | P1 |
 | B28 | Prêts sur la cagnotte (tontines événementielles) | Fiche, Demande de prêt, À valider, Distribution | P1 |
-| B29 | Caisses de la tontine (commune, amendes, frais de prêt) et mouvements | Fiche (rubrique Caisse), Réglages | P1 (socle de B27/B28) |
+| B29 | Caisses de la tontine (commune, amendes, frais de prêt) et mouvements | Fiche (rubrique Caisse), Réglages | P1 (socle de B27/B28) — lot 1 caisse COMMUNE **fait** (V054, 2026-12-23) ; lots AMENDES et FRAIS_PRET **gelés** |
 | B30 | Commission du gestionnaire enregistrée dans la création | Créer une tontine | P1 |
 | B31 | Canaux de notification : in-app, push, WhatsApp (+ SMS pour les jackpots) | Toutes les alertes | P1 — **gelée** (2026-12-19, FR10 gelé ; attente de l'API LAfricaMobile) |
 | B32 | Rythme du jackpot distinct du rythme de cotisation (N cotisations par tour, rotatives) | Créer, Modifier, Réglages, Fiche, Tours, Payer, Encaisser, À valider, Invitation, Accueil, Mes jackpots | P1 (après B26) |
@@ -654,6 +654,24 @@ Points d'attention :
   - **Migration** : générer les mouvements des tontines existantes à partir des cotisations validées, des jackpots, des distributions et des commissions, pour que les soldes soient justes dès la mise en production.
   - **Contrôle de cohérence** : solde commune = cotisations validées − jackpots/distributions − commissions − prêts remis + capital remboursé (+ frais et amendes si caisse commune) ; un test automatique doit le vérifier.
 - **Codes d'erreur** : `CAISSE_INCONNUE`, `CAISSE_SORTIE_INTERDITE`, `CAISSE_SOLDE_INSUFFISANT`.
+- **✅ Lot 1 livré (2026-12-23), caisse COMMUNE seule** (branche `feature/b29-caisse-commune`, V054). Les caisses `AMENDES` et `FRAIS_PRET`, les sorties manuelles et la redistribution sont **gelées** (lots suivants, avec B27 et B28) ; pas de colonne `caisse`.
+  - **Journal** (`mouvements_caisse`, module `caisse/`, `JournalCaisse`) : écrit dans la transaction de l'opération, jamais modifié ; une correction = mouvement inverse (`inverseDe`). Francs entiers.
+    | Type | Sens | Quand |
+    |---|---|---|
+    | `COTISATION` | entrée | cotisation passée VALIDE (validation, saisie admin) ; correction du montant d'une VALIDE : inverse + nouvelle entrée ; refus ou annulation après validation : inverse (aucun chemin ne le permet aujourd'hui) |
+    | `SOLDE_DEPART` | entrée | gel de la reprise (B41), un par solde, daté du versement ou du début du cahier |
+    | `AVANCE_GESTIONNAIRE` | entrée | remise d'un tour avec avance (B33) |
+    | `REMBOURSEMENT_AVANCE` | sortie | régularisation qui rembourse l'avance |
+    | `JACKPOT` | sortie | montant brut reçu par chaque gagnant (remise, désignation, complément) ; frais Wave hors caisse |
+    | `COMMISSION_GESTIONNAIRE` | sortie | tour remis ; écart de commission à la régularisation ; distribution finale |
+    | `RETRAIT` | sortie | retrait d'épargne remis ; inverse (entrée) s'il est annulé |
+    | `DISTRIBUTION` | sortie | une ligne par membre à la distribution finale (part nette > 0) |
+    | `AJUSTEMENT` | entrée ou sortie | super-admin seulement, motif obligatoire, audité |
+  - **Lecture** : `GET /v1/tontines/{id}/caisse` → `{commune:{solde,totalEntrees,totalSorties}, repriseEnCours, visibilite}` (`repriseEnCours` : reprise ouverte, soldes de départ pas encore entrés) ; `GET …/caisse/mouvements` (paginé, `?type=` répétable, `?du=&au=`) ; `GET …/caisse/mouvements/export?format=csv` ; `POST …/caisse/ajustements` `{sens, montant, motif}`.
+  - **Visibilité** (`visibiliteCaisse` MEMBRES | GESTIONNAIRE : création, `TontineResponse`, réglages) : nouvelle tontine MEMBRES, tontines existantes GESTIONNAIRE ; hors BROUILLON seul GESTIONNAIRE → MEMBRES est permis (400 `VISIBILITE_CAISSE_NON_MODIFIABLE`), même sur une tontine terminée ; ouverture notifiée en in-app (`CAISSE_OUVERTE`). Membre (ACTIF, SUSPENDU, SORTI, comme `GET /tontines/{id}`) sans le droit : 403 `CAISSE_NON_VISIBLE` ; membre retiré : rien ; gestionnaire et super-admin : toujours.
+  - **Décisions du 2026-12-22** : (1) avance et remboursement = deux types dédiés, jamais de solde négatif ni d'ajustement pour ce cas ; (2) soldes de départ au gel seulement ; (3) visibilité MEMBRES = règle de `GET /tontines/{id}` ; (4) anciens tours (avant S02/B33) reconstitués avec les montants enregistrés, rien n'est recalculé, aucun ajustement automatique, écarts listés.
+  - **Reconstitution** (V054, section entre les marqueurs `RECONSTITUTION B29`, relançable : `NOT EXISTS`) : dates d'origine, `reconstitue = true`. Limite : seule l'avance **encore due** d'un tour est connue (une avance déjà remboursée n'apparaît ni en entrée ni en sortie ; solde inchangé).
+  - **Contrôle** : `Docs/diagnostic/controle-b29.sql` (lecture seule) : mouvements reconstitués par type, solde du journal comparé au solde recalculé pour chaque tontine (écart attendu 0 ; reprise ouverte comparée hors cotisations REPRISE), écarts par tour des rotatives, doublons. Essai sur la base locale (transaction annulée) : 32 mouvements, 13 tontines, 0 écart, seconde passe sans effet.
 
 ### B30 — Commission du gestionnaire dans la création
 - **Écran** : Créer une tontine (étape Récapitulatif, déjà faite côté front).

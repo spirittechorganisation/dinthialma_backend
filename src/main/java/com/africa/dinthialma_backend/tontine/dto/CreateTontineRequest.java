@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
+import com.africa.dinthialma_backend.caisse.codeList.VisibiliteCaisse;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
 import com.africa.dinthialma_backend.tontine.codeList.ModeCycle;
@@ -188,6 +189,15 @@ public class CreateTontineRequest {
               + " tout moment (PATCH /reglages)",
       example = "false")
   private Boolean remiseAutomatique;
+
+  @Schema(
+      description =
+          "Qui voit la caisse de la tontine (B29) : MEMBRES (défaut) ou GESTIONNAIRE. Modifiable"
+              + " librement en BROUILLON ; ensuite, seul le passage GESTIONNAIRE → MEMBRES est"
+              + " permis (PATCH /reglages)",
+      example = "MEMBRES",
+      nullable = true)
+  private VisibiliteCaisse visibiliteCaisse;
 
   @Schema(
       description =

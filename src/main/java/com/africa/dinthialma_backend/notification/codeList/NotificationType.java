@@ -135,5 +135,11 @@ public enum NotificationType {
    * Numéro Wave ou Orange Money de réception du gestionnaire modifié en cours de tontine (B57) : ne
    * plus envoyer d'argent à l'ancien (destinataires : membres actifs).
    */
-  NUMERO_PAIEMENT_MODIFIE
+  NUMERO_PAIEMENT_MODIFIE,
+
+  /**
+   * Le gestionnaire ouvre la caisse de la tontine aux membres (B29) : solde et mouvements visibles
+   * (destinataires : membres de la tontine ; in-app seulement).
+   */
+  CAISSE_OUVERTE
 }

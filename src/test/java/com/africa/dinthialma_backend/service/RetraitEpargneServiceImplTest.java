@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.africa.dinthialma_backend.auth.entity.User;
+import com.africa.dinthialma_backend.caisse.entity.MouvementCaisse;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.CustomException;
@@ -85,6 +87,7 @@ class RetraitEpargneServiceImplTest {
   /** Maintenant : 30/11/2026 à 10h00, heure de Dakar (= UTC). */
   private static final LocalDateTime MAINTENANT = LocalDateTime.of(2026, 11, 30, 10, 0);
 
+  @Mock private JournalCaisse journalCaisse;
   @Mock private RetraitEpargneRepository retraitRepository;
   @Spy private RetraitEpargneMapper retraitMapper = Mappers.getMapper(RetraitEpargneMapper.class);
   @Mock private TontineRepository tontineRepository;
@@ -1059,6 +1062,55 @@ class RetraitEpargneServiceImplTest {
 
       assertThat(csv).contains("Frais de transfert (FCFA);Versé (FCFA)");
       assertThat(csv).contains(";100;9900");
+    }
+  }
+
+  @Nested
+  @DisplayName("caisse commune (B29) : sortie à la remise, inverse à l'annulation")
+  class Caisse {
+
+    @Test
+    @DisplayName("saisie d'un retrait remis : sortie RETRAIT, mouvement rattaché au retrait")
+    void saisieGestionnaire() throws Exception {
+      MouvementCaisse sortie = MouvementCaisse.builder().id(UUID.randomUUID()).build();
+      when(journalCaisse.retraitRemis(any(), eq(gestionnaire))).thenReturn(sortie);
+
+      RetraitEpargneResponse r =
+          service.enregistrer(
+              kc, tontine.getId(), saisie(membreAwa, NatureRetrait.PARTIEL, "10000", null));
+
+      ArgumentCaptor<RetraitEpargne> retrait = ArgumentCaptor.forClass(RetraitEpargne.class);
+      verify(journalCaisse).retraitRemis(retrait.capture(), eq(gestionnaire));
+      assertThat(retrait.getValue().getId()).isEqualTo(r.getId());
+      assertThat(retrait.getValue().getMouvementId()).isEqualTo(sortie.getId());
+    }
+
+    @Test
+    @DisplayName("remise d'une demande : sortie RETRAIT ; demande et acceptation : rien")
+    void remiseDemande() throws Exception {
+      RetraitEpargne d = retrait(membreAwa, NatureRetrait.PARTIEL, StatutRetrait.ACCEPTE);
+      d.setDateRemise(null);
+      RetraitRequests.Remettre remise = new RetraitRequests.Remettre();
+      remise.setMethodePaiement("CASH");
+
+      service.remettreDemande(kc, tontine.getId(), d.getId(), remise);
+
+      verify(journalCaisse).retraitRemis(d, gestionnaire);
+      assertThat(d.getMouvementId()).isNull();
+    }
+
+    @Test
+    @DisplayName("annulation d'un retrait remis : inverse ; d'une demande : aucun mouvement")
+    void annulation() throws Exception {
+      RetraitEpargne remis = retrait(membreAwa, NatureRetrait.PARTIEL, StatutRetrait.REMIS);
+      RetraitRequests.Annuler motif = new RetraitRequests.Annuler();
+      motif.setMotif("Saisi deux fois");
+      service.annuler(kc, tontine.getId(), remis.getId(), motif);
+      verify(journalCaisse).retraitAnnule(remis, gestionnaire, "Saisi deux fois");
+
+      RetraitEpargne demande = retrait(membreBinta, NatureRetrait.PARTIEL, StatutRetrait.DEMANDE);
+      service.annuler(kc, tontine.getId(), demande.getId(), new RetraitRequests.Annuler());
+      verify(journalCaisse, never()).retraitAnnule(eq(demande), any(), any());
     }
   }
 }

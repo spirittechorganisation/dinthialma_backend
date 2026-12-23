@@ -3,15 +3,19 @@ package com.africa.dinthialma_backend.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.africa.dinthialma_backend.auth.entity.User;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.ForbiddenException;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
@@ -61,6 +65,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @DisplayName("RemiseService : aperçu avant remise et régularisation sur un tour remis (B33)")
 class RemiseServiceImplTest {
 
+  @Mock private JournalCaisse journalCaisse;
   @Mock private AccessControl accessControl;
   @Mock private TontineRepository tontineRepository;
   @Mock private CycleTontineRepository cycleRepository;
@@ -443,6 +448,81 @@ class RemiseServiceImplTest {
 
       verify(cycleRepository, never()).save(any());
       verify(cotisationRepository, never()).findByCycle_IdAndStatutAndDeletedAtIsNull(any(), any());
+    }
+  }
+
+  @Nested
+  @DisplayName("caisse commune (B29) : écarts de la régularisation")
+  class Caisse {
+
+    @BeforeEach
+    void tourRemis() {
+      cycle.setStatut(CycleStatut.TERMINE);
+    }
+
+    @Test
+    @DisplayName("complément : écart de commission (+100) et sortie JACKPOT de 900 au gagnant")
+    void complement() {
+      cycle.setModeRemise(ModeRemise.DISPONIBLE);
+      cycle.setMontantJackpot(new BigDecimal("3000"));
+      cycle.setMontantCommission(new BigDecimal("300"));
+      cycle.setMontantNet(new BigDecimal("2700"));
+      cycle.setMontantNetPrevu(new BigDecimal("3600"));
+      valides(4);
+      commissionDe("10");
+      CycleGagnant gagnant = gagnant(membres.get(0), "2700");
+      when(gagnantRepository.findByCycle_IdAndDeletedAtIsNull(cycle.getId()))
+          .thenReturn(List.of(gagnant));
+
+      service.regulariser(cycle);
+
+      verify(journalCaisse)
+          .tourRegularise(
+              eq(cycle),
+              argThat(e -> e.compareTo(new BigDecimal("100")) == 0),
+              argThat(e -> e.signum() == 0));
+      verify(journalCaisse)
+          .jackpotRemis(
+              eq(gagnant),
+              argThat(m -> m.compareTo(new BigDecimal("900")) == 0),
+              eq(true),
+              isNull());
+    }
+
+    @Test
+    @DisplayName("avance remboursée : écart d'avance −600, commission +400, aucun jackpot")
+    void remboursementAvance() {
+      cycle.setModeRemise(ModeRemise.AVANCE_GESTIONNAIRE);
+      cycle.setMontantJackpot(new BigDecimal("3000"));
+      cycle.setMontantCommission(BigDecimal.ZERO);
+      cycle.setMontantNet(new BigDecimal("3600"));
+      cycle.setMontantNetPrevu(new BigDecimal("3600"));
+      cycle.setMontantAvance(new BigDecimal("600"));
+      valides(4);
+      commissionDe("10");
+
+      service.regulariser(cycle);
+
+      verify(journalCaisse)
+          .tourRegularise(
+              eq(cycle),
+              argThat(e -> e.compareTo(new BigDecimal("400")) == 0),
+              argThat(e -> e.compareTo(new BigDecimal("-600")) == 0));
+      verify(journalCaisse, never()).jackpotRemis(any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    @DisplayName("tour antérieur à V043 (commission et avance vides) : écarts depuis zéro")
+    void tourAncien() {
+      cycle.setMontantNet(new BigDecimal("3000"));
+      valides(3);
+      when(commissionRepository.findByTontine_IdAndDeletedAtIsNull(tontine.getId()))
+          .thenReturn(List.of());
+
+      service.regulariser(cycle);
+
+      verify(journalCaisse)
+          .tourRegularise(eq(cycle), argThat(e -> e.signum() == 0), argThat(e -> e.signum() == 0));
     }
   }
 }
