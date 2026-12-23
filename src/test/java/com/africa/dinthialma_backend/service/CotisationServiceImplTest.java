@@ -5,13 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.africa.dinthialma_backend.auth.codeList.AccountStatus;
@@ -19,6 +22,7 @@ import com.africa.dinthialma_backend.auth.codeList.UserRole;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.CustomException;
@@ -88,6 +92,7 @@ import org.springframework.data.jpa.domain.Specification;
 @DisplayName("CotisationServiceImpl")
 class CotisationServiceImplTest {
 
+  @Mock private JournalCaisse journalCaisse;
   @Mock private CotisationRepository cotisationRepository;
   @Spy private CotisationMapper cotisationMapper = Mappers.getMapper(CotisationMapper.class);
   @Mock private TontineRepository tontineRepository;
@@ -1427,6 +1432,65 @@ class CotisationServiceImplTest {
       assertThat(r.getTotalRetire()).isNull();
       assertThat(r.getSolde()).isNull();
       verify(retraitRepository, never()).sumRemisGroupByMembreIn(any());
+    }
+  }
+
+  @Nested
+  @DisplayName("caisse commune (B29) : entrée à la validation, inverse à la correction")
+  class Caisse {
+
+    private UpdateCotisationRequest montant(String montant) {
+      UpdateCotisationRequest r = new UpdateCotisationRequest();
+      r.setMontant(new BigDecimal(montant));
+      return r;
+    }
+
+    @Test
+    @DisplayName("validation : une entrée COTISATION, par le validateur")
+    void validation() throws Exception {
+      Cotisation c = existante(CotisationStatut.EN_ATTENTE);
+      service.validateCotisation(gestionnaire.getKeycloakId(), tontine.getId(), c.getId());
+      verify(journalCaisse).cotisationValidee(c, gestionnaire);
+    }
+
+    @Test
+    @DisplayName("saisie du gestionnaire (créée VALIDE) : une entrée COTISATION")
+    void saisieGestionnaire() throws Exception {
+      service.adminRecordCotisation(
+          gestionnaire.getKeycloakId(), tontine.getId(), saisie("1000", "OM-42"));
+      verify(journalCaisse)
+          .cotisationValidee(
+              argThat(c -> c.getStatut() == CotisationStatut.VALIDE), eq(gestionnaire));
+    }
+
+    @Test
+    @DisplayName("déclaration du membre (EN_ATTENTE) et refus : aucun mouvement")
+    void declarationEtRefus() throws Exception {
+      Cotisation c = existante(CotisationStatut.EN_ATTENTE);
+      RefuseCotisationRequest refus = new RefuseCotisationRequest();
+      refus.setMotif("Montant illisible");
+      service.refuseCotisation(gestionnaire.getKeycloakId(), tontine.getId(), c.getId(), refus);
+      verifyNoInteractions(journalCaisse);
+    }
+
+    @Test
+    @DisplayName("montant d'une VALIDE corrigé : inverse + nouvelle entrée ; EN_ATTENTE : rien")
+    void correction() throws Exception {
+      Cotisation valide = existante(CotisationStatut.VALIDE);
+      service.updateCotisation(
+          gestionnaire.getKeycloakId(), tontine.getId(), valide.getId(), montant("1500"));
+      verify(journalCaisse)
+          .cotisationCorrigee(
+              same(valide),
+              argThat(a -> a.compareTo(new BigDecimal("1000")) == 0),
+              eq(gestionnaire));
+
+      Cotisation attente = existante(CotisationStatut.EN_ATTENTE);
+      service.updateCotisation(
+          gestionnaire.getKeycloakId(), tontine.getId(), attente.getId(), montant("1500"));
+      service.updateCotisation(
+          gestionnaire.getKeycloakId(), tontine.getId(), valide.getId(), montant("1500"));
+      verify(journalCaisse, times(1)).cotisationCorrigee(any(), any(), any());
     }
   }
 }

@@ -1,6 +1,8 @@
 package com.africa.dinthialma_backend.epargne.service.impl;
 
 import com.africa.dinthialma_backend.auth.entity.User;
+import com.africa.dinthialma_backend.caisse.entity.MouvementCaisse;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
@@ -95,6 +97,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
   private final WhatsappService whatsappService;
   private final RepriseService repriseService;
   private final FraisPaiementService fraisPaiementService;
+  private final JournalCaisse journalCaisse;
   private final Clock horloge;
 
   // ─── Saisie du gestionnaire ──────────────────────────────────────────────
@@ -189,6 +192,12 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
       retraitRepository.save(retrait);
       auditService.log(
           caller, TABLE, retrait.getId(), STATUT, ancien.name(), StatutRetrait.REMIS.name());
+    }
+    // B29 : l'argent sort de la caisse commune (montant brut), dans la même transaction
+    MouvementCaisse sortie = journalCaisse.retraitRemis(retrait, caller);
+    if (sortie != null) {
+      retrait.setMouvementId(sortie.getId());
+      retraitRepository.save(retrait);
     }
     if (nature == NatureRetrait.TOTAL) {
       membre.setSoldeLe(dateRemise);
@@ -612,6 +621,10 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
     retraitRepository.save(retrait);
     auditService.log(
         caller, TABLE, retrait.getId(), STATUT, ancien.name(), StatutRetrait.ANNULE.name());
+    // B29 : un retrait remis puis annulé revient dans la caisse (mouvement inverse)
+    if (ancien == StatutRetrait.REMIS) {
+      journalCaisse.retraitAnnule(retrait, caller, motif);
+    }
 
     TontineMembre membre = retrait.getMembre();
     if (ancien == StatutRetrait.REMIS

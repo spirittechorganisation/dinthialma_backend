@@ -75,7 +75,7 @@
 
 | Endpoint | Méthode | USER | MEMBER | ADMIN | SUPER_ADMIN | Notes |
 |----------|---------|------|--------|-------|-------------|-------|
-| `/` | POST | ✅ | ✅ | ✅ | ✅ | 🔒 tout auth peut créer → devient ADMIN ; `dateDebut` passée (heure de Dakar) → 400 `DATE_DEBUT_PASSEE` (B46) ; `commissions` optionnelles enregistrées dans la même transaction (B30 : une refusée = rien créé) ; rythme `rythmeIntervalle`/`rythmeUnite`/`jourEcheance`/`heureEcheance`/`rappels` ou `frequence` (B26) ; `cotisationsParTour` ou `jackpotVise` (brut) + `declenchementJackpot` (B32, ROTATIVE ; BROUILLON seulement) ; `modeRemise` (B33, défaut `DISPONIBLE`) ; `moyensPaiement` et `moyensRemise` (B57, CASH / WAVE / ORANGE_MONEY, les trois par défaut) + `numeroWave` / `numeroOrangeMoney` (défaut : téléphone du gestionnaire) ; réponse : `montantAEnvoyer` par moyen (OM + 0,8 % arrondi au franc supérieur, absent si montant libre), numéros visibles des seuls membres et du gestionnaire |
+| `/` | POST | ✅ | ✅ | ✅ | ✅ | 🔒 tout auth peut créer → devient ADMIN ; `dateDebut` passée (heure de Dakar) → 400 `DATE_DEBUT_PASSEE` (B46) ; `commissions` optionnelles enregistrées dans la même transaction (B30 : une refusée = rien créé) ; rythme `rythmeIntervalle`/`rythmeUnite`/`jourEcheance`/`heureEcheance`/`rappels` ou `frequence` (B26) ; `cotisationsParTour` ou `jackpotVise` (brut) + `declenchementJackpot` (B32, ROTATIVE ; BROUILLON seulement) ; `modeRemise` (B33, défaut `DISPONIBLE`) ; `moyensPaiement` et `moyensRemise` (B57, CASH / WAVE / ORANGE_MONEY, les trois par défaut) + `numeroWave` / `numeroOrangeMoney` (défaut : téléphone du gestionnaire) ; `visibiliteCaisse` (B29, défaut `MEMBRES`) ; réponse : `montantAEnvoyer` par moyen (OM + 0,8 % arrondi au franc supérieur, absent si montant libre), numéros visibles des seuls membres et du gestionnaire |
 | `/simulation` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 calendrier simulé (B26), sans effet en base : `nombreTours`, `premiereEcheance`, `derniereEcheance`, `echeances` (400 max) ; mêmes paramètres que la création ; B32 : `cotisationsParTour` ou `jackpotVise` + `montant` → `cotisationsParTour`, `jackpotParTour`, `tours[]` avec leurs échéances |
 | `/` | GET | ✅ | ✅ | ✅ | ✅ | 🔒 SUPER_ADMIN voit tout ; autres voient les leurs ; `?role=GERE\|COTISE` ; chaque tontine porte `monRole`, `monMembreId`, `monStatutMembre` |
 | `/{id}` | GET | ❌ | ✅¹ | ✅² | ✅ | 🔒 ¹membre de la tontine ²créateur |
@@ -85,7 +85,7 @@
 | `/{id}/suspendre` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 ACTIVE → SUSPENDUE |
 | `/{id}/cloturer` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 ACTIVE/SUSPENDUE → TERMINEE (B33), irréversible ; points en suspens (tours non remis, gagnants à désigner, retards, compléments, paiements à valider) → 409 `TONTINE_CLOTURE_A_CONFIRMER` avec le détail dans `data`, puis corps `forcer: true` ; BROUILLON ou déjà TERMINEE → 400 `TONTINE_NON_CLOTURABLE` ; membres actifs notifiés (`TONTINE_CLOTUREE`) |
 | `/{id}/ordre-beneficiaire` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 ROTATIVE BROUILLON/ACTIVE/SUSPENDUE ; effet à la prochaine clôture ; vers ROTATION/ALEATOIRE refusé si un tour attend ses gagnants (409 `DESIGNATION_EN_ATTENTE`) ; membres actifs notifiés (`ORDRE_BENEFICIAIRE_MODIFIE`) |
-| `/{id}/reglages` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 réglages modifiables à tout moment, tontine non TERMINEE : `regleRetrait` (B42, événementielle seulement, sinon `RETRAIT_NON_DISPONIBLE` ; déclarée à la création, modifiable en BROUILLON seulement depuis B56, sinon `REGLE_RETRAIT_NON_MODIFIABLE`) ; `modeRemise` (rotative seulement) (option de remise par défaut, effet aux prochaines remises ; `CAISSE` → 400 `MODE_REMISE_INDISPONIBLE`) ; `ouvertureTours` `A_LA_DATE`/`A_LA_REMISE` (B33 lot 3) ; `remiseAutomatique` (rotative seulement, sinon `REMISE_AUTOMATIQUE_NON_DISPONIBLE`) ; `moyensPaiement` et `moyensRemise` (B57, BROUILLON seulement, sinon `MOYENS_NON_MODIFIABLES`, même liste acceptée) ; `numeroWave` / `numeroOrangeMoney` à tout moment, membres actifs prévenus en cours (`NUMERO_PAIEMENT_MODIFIE`) ; audité |
+| `/{id}/reglages` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 réglages modifiables à tout moment, tontine non TERMINEE : `regleRetrait` (B42, événementielle seulement, sinon `RETRAIT_NON_DISPONIBLE` ; déclarée à la création, modifiable en BROUILLON seulement depuis B56, sinon `REGLE_RETRAIT_NON_MODIFIABLE`) ; `modeRemise` (rotative seulement) (option de remise par défaut, effet aux prochaines remises ; `CAISSE` → 400 `MODE_REMISE_INDISPONIBLE`) ; `ouvertureTours` `A_LA_DATE`/`A_LA_REMISE` (B33 lot 3) ; `remiseAutomatique` (rotative seulement, sinon `REMISE_AUTOMATIQUE_NON_DISPONIBLE`) ; `moyensPaiement` et `moyensRemise` (B57, BROUILLON seulement, sinon `MOYENS_NON_MODIFIABLES`, même liste acceptée) ; `numeroWave` / `numeroOrangeMoney` à tout moment, membres actifs prévenus en cours (`NUMERO_PAIEMENT_MODIFIE`) ; `visibiliteCaisse` (B29) : libre en BROUILLON, ensuite GESTIONNAIRE → MEMBRES seulement (`VISIBILITE_CAISSE_NON_MODIFIABLE`), même tontine TERMINEE, membres prévenus (`CAISSE_OUVERTE`) ; audité |
 | `/{id}/distribution` | GET | ❌ | ✅¹ | ✅² | ✅ | 🔒 répartition finale ÉVÉNEMENTIELLE relue (B51) : lignes (`montantCotise`, `montantCommission`, `montantRetire`, `montantNet`, `statutMembre` ; B57 : `moyenRemise`, `fraisRemise`, `montantVerse`) + totaux (`totalFraisRemise`) + `dateDistribution` ; ¹membre : sa ligne seulement ; rotative → 400 ; pas encore distribuée → 404 `DISTRIBUTION_NON_FAITE` |
 | `/{id}/distribution/{membreId}/moyen-remise` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 change le moyen de réception d'un membre après la distribution (B57 lot 3) : frais recalculés sur sa part nette ; `MOYEN_REMISE_NON_ACCEPTE` ; audité |
 | `/{id}/echeance` | PATCH | ❌ | ❌ | ✅² | ✅ | 🔒 jour / heure d'échéance et rappels (B26), tontine non TERMINEE ; tours pas encore commencés replanifiés, tour en cours inchangé ; membres actifs notifiés (`REGLES_MODIFIEES`) |
@@ -162,6 +162,23 @@
 | `/{prioriteId}/accepter` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 EN_ATTENTE → ACCEPTEE ; membre + autres membres actifs notifiés ; `PRIORITE_NOT_PENDING` |
 | `/{prioriteId}/refuser` | PUT | ❌ | ❌ | ✅² | ✅ | 🔒 EN_ATTENTE → REFUSEE, motif optionnel ; membre notifié |
 | `/{prioriteId}` | DELETE | ❌ | ✅¹ (la sienne) | ✅² | ✅ | 🔒 EN_ATTENTE/ACCEPTEE → ANNULEE |
+
+### 🧾 Caisse commune (`/v1/tontines/{tontineId}/caisse`, B29 lot 1)
+
+| Endpoint | Méthode | USER | MEMBER | ADMIN | SUPER_ADMIN | Notes |
+|----------|---------|------|--------|-------|-------------|-------|
+| `/` | GET | ❌ | ✅³ | ✅² | ✅ | 🔒 `{commune:{solde,totalEntrees,totalSorties}, repriseEnCours, visibilite}` ; `repriseEnCours` : reprise B41 ouverte, soldes de départ pas encore entrés |
+| `/mouvements` | GET | ❌ | ✅³ | ✅² | ✅ | 🔒 paginé (tri `dateMouvement` DESC), `?type=` répétable, `?du=&au=` inclus (`du` > `au` → `INVALID_PARAMETER`) |
+| `/mouvements/export` | GET | ❌ | ✅³ | ✅² | ✅ | 🔒 CSV (`;` + BOM, 10 000 lignes max) |
+| `/ajustements` | POST | ❌ | ❌ | ❌ | ✅ | 🔒 `{sens, montant, motif}` (motif obligatoire, francs entiers), audité |
+
+> ³ membre (ACTIF, SUSPENDU, SORTI ; pas un membre retiré) si `visibiliteCaisse = MEMBRES`, sinon 403 `CAISSE_NON_VISIBLE`.
+> Mouvements (`mouvements_caisse`, `JournalCaisse`) écrits dans la transaction de l'opération, jamais modifiés
+> (correction = mouvement inverse `inverseDe`) : `COTISATION` (entrée à la validation / saisie ; inverse + nouvelle
+> entrée si une VALIDE est corrigée), `SOLDE_DEPART` (gel de la reprise), `AVANCE_GESTIONNAIRE` (remise avec avance),
+> `REMBOURSEMENT_AVANCE` (régularisation), `JACKPOT` (brut par gagnant, compléments compris ; frais Wave hors caisse),
+> `COMMISSION_GESTIONNAIRE`, `RETRAIT` (inverse à l'annulation, `retraits_epargne.mouvement_id`), `DISTRIBUTION`
+> (une ligne par membre), `AJUSTEMENT`. Contrôle : `Docs/diagnostic/controle-b29.sql`.
 
 ### 💸 Commissions (`/v1/tontines/{tontineId}/commissions`)
 
@@ -314,7 +331,7 @@ src/main/java/com/africa/dinthialma_backend/
 │       ├── interfaces/ CotisationService, SuiviTourService, RepriseService
 │       └── impl/       CotisationServiceImpl, SuiviTourServiceImpl, RepriseServiceImpl
 ├── notification/   ✅ SMS (LAfricaMobile) + notifications in-app
-│   ├── codeList/       NotificationType (33 valeurs), CanalEnvoi, StatutEnvoi, TypeMessage, StatutRappel
+│   ├── codeList/       NotificationType (34 valeurs), CanalEnvoi, StatutEnvoi, TypeMessage, StatutRappel
 │   ├── controller/     NotificationController, EnvoiMessageController (B59)
 │   ├── dto/            NotificationResponse, EnvoiMessageResponse, FiltresEnvois
 │   ├── entity/         UserNotification, RappelEnvoye, EnvoiMessage (B59)
@@ -345,6 +362,15 @@ src/main/java/com/africa/dinthialma_backend/
 │   ├── controller/     FraisPaiementController
 │   ├── entity/         FraisMoyenPaiement, MoyensPaiementConverter
 │   └── service/        FraisPaiementService(+Impl) — montantsAEnvoyer, utilisé par TontineService
+├── caisse/         ✅ Caisse commune et journal des mouvements (B29 lot 1)
+│   ├── codeList/       SensMouvement, TypeMouvement, ReferenceMouvement, VisibiliteCaisse
+│   ├── controller/     CaisseController
+│   ├── dto/            CaisseResponse, MouvementCaisseResponse, AjustementCaisseRequest
+│   ├── entity/         MouvementCaisse
+│   ├── mapper/         MouvementCaisseMapper
+│   ├── repository/     MouvementCaisseRepository, MouvementCaisseSpecifications
+│   └── service/        JournalCaisse(+Impl) — écrit par Cotisation, Cycle, Remise, Retrait, Reprise ;
+│                       CaisseService(+Impl) — lecture, export, ajustement
 ├── adhesion/       ✅ Invitations par code + demandes d'adhésion (B16/B17)
 │   ├── codeList/       StatutDemande
 │   ├── controller/     AdhesionController
@@ -659,7 +685,9 @@ obligatoire** : sans Docker démarré, le build échoue (les `*IT` ne sont jamai
 
 | V053 | `journal_envois_messages.sql` | B59 R6–R7 : table `envois_messages` (canal, famille, type, user_id, tontine_id, statut, erreur, duree_ms ; ni texte ni numéro ; purge 90 jours) ; `rappels_envoyes.statut`, `tentatives` (reprise ENVOYE, 1) |
 
-Prochaine version disponible : **V054**
+| V054 | `caisse_commune.sql` | B29 lot 1 : table `mouvements_caisse` (sens, type, montant, date, membre, référence, `inverse_de`, `reconstitue`) ; `tontines.visibilite_caisse` (reprise GESTIONNAIRE) ; reconstitution idempotente de l'historique (section entre marqueurs `RECONSTITUTION B29`) |
+
+Prochaine version disponible : **V055**
 
 ---
 
@@ -850,6 +878,7 @@ Prochaine version disponible : **V054**
 | Demande de retrait acceptée (B42 lot 2) | `RETRAIT_ACCEPTE` | Membre (in-app + WhatsApp `JACKPOT`) |
 | Demande de retrait refusée, avec le motif (B42 lot 2) | `RETRAIT_REFUSE` | Membre (in-app + WhatsApp `JACKPOT`) |
 | Numéro Wave / Orange Money de réception du gestionnaire modifié en cours (B57) | `NUMERO_PAIEMENT_MODIFIE` | Membres actifs (in-app) |
+| Caisse ouverte aux membres (`visibiliteCaisse` GESTIONNAIRE → MEMBRES, B29) | `CAISSE_OUVERTE` | Membres (sauf celui qui ouvre, in-app) |
 
 ---
 
@@ -1099,6 +1128,8 @@ affiche toujours le message complet.
   B41 lot 3 : import du cahier détaillé (CSV, tout ou rien, simulation, annulation), sans migration ✅
   B59 fiabilité : R1–R4, R7b, R8–R10 (verrous, journaux masqués, 409 sur doublon) ; R5–R7 envoi après
       commit, journal des envois + console, rappels retentés 3 fois (V053)               ✅
+  B29 lot 1 : caisse commune, journal des mouvements, visibilité, reconstitution (V054) ✅
+      lots AMENDES / FRAIS_PRET gelés (avec B27 / B28)
   B42 lot 3 (règles délai/frais, export, activité)                                    🔲
 ```
 

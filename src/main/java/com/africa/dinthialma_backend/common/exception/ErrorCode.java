@@ -282,7 +282,17 @@ public enum ErrorCode {
    */
   REPRISE_DEJA_SAISIE,
   /** Fichier envoyé plus gros que la limite du serveur. */
-  FICHIER_TROP_VOLUMINEUX;
+  FICHIER_TROP_VOLUMINEUX,
+  /**
+   * Caisse de la tontine réservée au gestionnaire (B29) : le membre n'a pas le droit de la voir
+   * ({@code visibiliteCaisse = GESTIONNAIRE}).
+   */
+  CAISSE_NON_VISIBLE,
+  /**
+   * Visibilité de la caisse non modifiable (B29) : hors BROUILLON, seul le passage GESTIONNAIRE →
+   * MEMBRES est permis.
+   */
+  VISIBILITE_CAISSE_NON_MODIFIABLE;
 
   /** Code générique correspondant à un statut HTTP (repli quand aucun code métier n'est fourni). */
   public static ErrorCode fromStatus(HttpStatusCode status) {

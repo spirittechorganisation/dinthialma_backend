@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -12,12 +13,14 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.africa.dinthialma_backend.auth.codeList.UserRole;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.ConflictException;
@@ -106,6 +109,7 @@ import org.springframework.data.domain.PageRequest;
 @DisplayName("CycleServiceImpl")
 class CycleServiceImplTest {
 
+  @Mock private JournalCaisse journalCaisse;
   @Mock private CycleTontineRepository cycleRepository;
   @Spy private CycleMapper cycleMapper = Mappers.getMapper(CycleMapper.class);
   @Mock private CycleGagnantRepository gagnantRepository;
@@ -2358,6 +2362,104 @@ class CycleServiceImplTest {
       verify(cycleRepository, never()).save(any());
       verify(notificationService, never())
           .notify(any(), any(), anyString(), anyString(), any(), any());
+    }
+  }
+
+  @Nested
+  @DisplayName("caisse commune (B29) : commission, avance, jackpots, distribution")
+  class Caisse {
+
+    @Test
+    @DisplayName("tour rotatif remis : tourRemis (commission, avance) puis un JACKPOT par gagnant")
+    void remiseRotative() throws Exception {
+      List<TontineMembre> membres = membresActifs(2);
+      CycleTontine cycle = cycleConnu(1, CycleStatut.EN_COURS);
+      when(cotisationRepository.findByCycle_IdAndStatutAndDeletedAtIsNull(
+              cycle.getId(), CotisationStatut.VALIDE))
+          .thenReturn(
+              List.of(
+                  cotisation(membres.get(0), cycle, CotisationStatut.VALIDE, "1000"),
+                  cotisation(membres.get(1), cycle, CotisationStatut.VALIDE, "1000")));
+      when(commissionRepository.findByTontine_IdAndDeletedAtIsNull(tontine.getId()))
+          .thenReturn(List.of(commission(CommissionType.POURCENTAGE_JACKPOT, "10")));
+
+      service.closeCycle(kc, tontine.getId(), cycle.getId());
+
+      verify(journalCaisse).tourRemis(cycle, gestionnaire);
+      ArgumentCaptor<CycleGagnant> gagnant = ArgumentCaptor.forClass(CycleGagnant.class);
+      verify(journalCaisse)
+          .jackpotRemis(
+              gagnant.capture(),
+              argThat(m -> m.compareTo(new BigDecimal("1800")) == 0),
+              eq(false),
+              eq(gestionnaire));
+      assertThat(gagnant.getValue().getMembre()).isSameAs(membres.get(0));
+      assertThat(cycle.getMontantCommission()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    @DisplayName("désignation après la clôture (MANUEL) : un JACKPOT par gagnant désigné")
+    void designation() throws Exception {
+      tontine.setOrdreBeneficiaire("MANUEL");
+      tontine.setNombreGagnants(2);
+      CycleTontine cycle = cycleConnu(1, CycleStatut.TERMINE);
+      cycle.setMontantNet(new BigDecimal("3000"));
+      membresActifs(3);
+      SelectionnerBeneficiaireRequest tirage = new SelectionnerBeneficiaireRequest();
+
+      service.selectionnerBeneficiaire(kc, tontine.getId(), cycle.getId(), tirage);
+
+      verify(journalCaisse, times(2))
+          .jackpotRemis(
+              any(),
+              argThat(m -> m.compareTo(new BigDecimal("1500")) == 0),
+              eq(false),
+              eq(gestionnaire));
+      verify(journalCaisse, never()).tourRemis(any(), any());
+    }
+
+    @Test
+    @DisplayName("sous-cycle événementiel intermédiaire : aucun mouvement")
+    void sousCycleIntermediaire() throws Exception {
+      tontine.setTontineType(TontineType.EVENEMENTIELLE);
+      membresActifs(1);
+      CycleTontine c1 = cycleConnu(1, CycleStatut.EN_COURS);
+      CycleTontine c2 = Fixtures.cycle(tontine, 2, CycleStatut.EN_ATTENTE);
+      when(cycleRepository.findByTontine_IdAndDeletedAtIsNullOrderByNumeroCycleAsc(tontine.getId()))
+          .thenReturn(List.of(c1, c2));
+
+      service.closeCycle(kc, tontine.getId(), c1.getId());
+
+      verifyNoInteractions(journalCaisse);
+    }
+
+    @Test
+    @DisplayName("distribution finale : les parts enregistrées passent à distributionFinale")
+    @SuppressWarnings("unchecked")
+    void distributionFinale() throws Exception {
+      tontine.setTontineType(TontineType.EVENEMENTIELLE);
+      List<TontineMembre> membres = membresActifs(2);
+      CycleTontine c1 = cycleConnu(1, CycleStatut.EN_COURS);
+      c1.setDateFin(LocalDate.now());
+      when(cycleRepository.findByTontine_IdAndDeletedAtIsNullOrderByNumeroCycleAsc(tontine.getId()))
+          .thenReturn(List.of(c1));
+      when(cotisationRepository.findByTontine_IdAndStatutAndDeletedAtIsNull(
+              tontine.getId(), CotisationStatut.VALIDE))
+          .thenReturn(
+              List.of(
+                  cotisation(membres.get(0), c1, CotisationStatut.VALIDE, "1000"),
+                  cotisation(membres.get(1), c1, CotisationStatut.VALIDE, "3000")));
+      when(distributionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+      service.closeCycle(kc, tontine.getId(), c1.getId());
+
+      ArgumentCaptor<List<DistributionEvenementielle>> parts = ArgumentCaptor.forClass(List.class);
+      verify(journalCaisse).distributionFinale(eq(c1), parts.capture(), eq(gestionnaire));
+      assertThat(parts.getValue())
+          .extracting(DistributionEvenementielle::getMontantNet)
+          .usingElementComparator(BigDecimal::compareTo)
+          .containsExactlyInAnyOrder(new BigDecimal("1000"), new BigDecimal("3000"));
+      verify(journalCaisse, never()).tourRemis(any(), any());
     }
   }
 }

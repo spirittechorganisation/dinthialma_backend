@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
+import com.africa.dinthialma_backend.caisse.codeList.VisibiliteCaisse;
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.DeclenchementJackpot;
@@ -93,6 +94,13 @@ public class TontineResponse {
       description = "Remise automatique du jackpot à l'échéance du tour (B33, rotative)",
       example = "false")
   private boolean remiseAutomatique;
+
+  @Schema(
+      description =
+          "Qui voit la caisse (B29) : MEMBRES (défaut d'une nouvelle tontine) ou GESTIONNAIRE"
+              + " (tontines antérieures) ; le gestionnaire et le super-admin la voient toujours",
+      example = "MEMBRES")
+  private VisibiliteCaisse visibiliteCaisse;
 
   @Schema(
       description =

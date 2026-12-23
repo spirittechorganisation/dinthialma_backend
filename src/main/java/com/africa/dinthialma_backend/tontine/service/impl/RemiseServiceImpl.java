@@ -1,6 +1,7 @@
 package com.africa.dinthialma_backend.tontine.service.impl;
 
 import com.africa.dinthialma_backend.auth.entity.User;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.CustomException;
@@ -59,6 +60,7 @@ public class RemiseServiceImpl implements RemiseService {
   private final TontineMembreRepository membreRepository;
   private final NotificationService notificationService;
   private final FraisPaiementService fraisPaiementService;
+  private final JournalCaisse journalCaisse;
 
   // ─── Aperçu avant remise ─────────────────────────────────────────────────
 
@@ -187,12 +189,18 @@ public class RemiseServiceImpl implements RemiseService {
             collecte,
             commissionRepository.findByTontine_IdAndDeletedAtIsNull(tontine.getId()));
     BigDecimal complement = etat.montantNet().subtract(dejaRemis);
+    BigDecimal ecartCommission =
+        etat.commission().subtract(zeroSiNul(cycle.getMontantCommission()));
+    BigDecimal ecartAvance =
+        etat.avanceGestionnaire().subtract(zeroSiNul(cycle.getMontantAvance()));
 
     cycle.setMontantJackpot(collecte);
     cycle.setMontantCommission(etat.commission());
     cycle.setMontantNet(etat.montantNet());
     cycle.setMontantAvance(etat.avanceGestionnaire());
     cycleRepository.save(cycle);
+    // B29 : écart de commission, avance remboursée (ou complétée), dans la même transaction
+    journalCaisse.tourRegularise(cycle, ecartCommission, ecartAvance);
     log.info(
         "Régularisation sur tour remis – cycleId={} collecte={} net={} complément={} avance={}",
         cycle.getId(),
@@ -231,6 +239,8 @@ public class RemiseServiceImpl implements RemiseService {
               .add(parts.get(i))
               .subtract(fraisComplement));
       gagnantRepository.save(gagnant);
+      // B29 : complément de jackpot, montant brut (les frais de l'opérateur restent hors caisse)
+      journalCaisse.jackpotRemis(gagnant, parts.get(i), true, null);
       User beneficiaire = gagnant.getMembre().getUser();
       noms.add(beneficiaire.getFirstName() + " " + beneficiaire.getLastName());
       if (parts.get(i).signum() > 0) {

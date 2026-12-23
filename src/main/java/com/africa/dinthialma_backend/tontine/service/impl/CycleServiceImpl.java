@@ -4,6 +4,7 @@ import com.africa.dinthialma_backend.auth.codeList.UserRole;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
@@ -117,6 +118,7 @@ public class CycleServiceImpl implements CycleService {
   private final RepriseService repriseService;
   private final RetraitEpargneService retraitService;
   private final FraisPaiementService fraisPaiementService;
+  private final JournalCaisse journalCaisse;
 
   // ─── Lecture ─────────────────────────────────────────────────────────────
 
@@ -740,12 +742,14 @@ public class CycleServiceImpl implements CycleService {
         "statut",
         CycleStatut.EN_COURS.name(),
         CycleStatut.TERMINE.name());
+    // B29 : commission du gestionnaire et avance éventuelle (B33), dans la même transaction
+    journalCaisse.tourRemis(cycle, caller);
 
     List<TontineMembre> gagnantsMembres = resolveGagnants(tontine, tontineId);
     List<CycleGagnant> savedGagnants = new ArrayList<>();
 
     if (!gagnantsMembres.isEmpty()) {
-      savedGagnants.addAll(enregistrerGagnants(cycle, gagnantsMembres));
+      savedGagnants.addAll(enregistrerGagnants(cycle, gagnantsMembres, caller));
 
       cycle.setGagnants(savedGagnants);
       prioriteService.marquerServies(cycle, gagnantsMembres);
@@ -888,7 +892,7 @@ public class CycleServiceImpl implements CycleService {
         cycleRepository.save(cycle);
       }
 
-      enregistrerDistribution(tontine, cycle, distribution);
+      enregistrerDistribution(tontine, cycle, distribution, caller);
       // Plus aucun retrait possible : les demandes encore en cours sont annulées (B42)
       retraitService.annulerDemandesEnCours(caller, tontine);
       notifyFinalDistribution(tontine, distribution);
@@ -1038,30 +1042,35 @@ public class CycleServiceImpl implements CycleService {
     return total;
   }
 
-  /** Conserve la part de chaque membre (V034) ; une seule distribution par tontine. */
+  /**
+   * Conserve la part de chaque membre (V034) ; une seule distribution par tontine. Les parts et la
+   * commission sortent de la caisse commune (B29).
+   */
   private void enregistrerDistribution(
-      Tontine tontine, CycleTontine cycle, List<MembreDistributionInfo> distribution) {
+      Tontine tontine, CycleTontine cycle, List<MembreDistributionInfo> distribution, User caller) {
     if (distribution.isEmpty()
         || distributionRepository.existsByTontine_IdAndDeletedAtIsNull(tontine.getId())) {
       return;
     }
-    distributionRepository.saveAll(
-        distribution.stream()
-            .map(
-                d ->
-                    DistributionEvenementielle.builder()
-                        .tontine(tontine)
-                        .cycle(cycle)
-                        .membre(membreRepository.getReferenceById(d.getMembreId()))
-                        .montantCotise(d.getMontantCotise())
-                        .montantCommission(d.getMontantCommission())
-                        .montantRetire(d.getMontantRetire())
-                        .montantNet(d.getMontantNet())
-                        .moyenRemise(d.getMoyenRemise())
-                        .fraisRemise(d.getFraisRemise())
-                        .montantVerse(d.getMontantVerse())
-                        .build())
-            .toList());
+    List<DistributionEvenementielle> parts =
+        distributionRepository.saveAll(
+            distribution.stream()
+                .<DistributionEvenementielle>map(
+                    d ->
+                        DistributionEvenementielle.builder()
+                            .tontine(tontine)
+                            .cycle(cycle)
+                            .membre(membreRepository.getReferenceById(d.getMembreId()))
+                            .montantCotise(d.getMontantCotise())
+                            .montantCommission(d.getMontantCommission())
+                            .montantRetire(d.getMontantRetire())
+                            .montantNet(d.getMontantNet())
+                            .moyenRemise(d.getMoyenRemise())
+                            .fraisRemise(d.getFraisRemise())
+                            .montantVerse(d.getMontantVerse())
+                            .build())
+                .toList());
+    journalCaisse.distributionFinale(cycle, parts, caller);
   }
 
   private void notifyFinalDistribution(Tontine tontine, List<MembreDistributionInfo> distribution) {
@@ -1126,7 +1135,7 @@ public class CycleServiceImpl implements CycleService {
             ? prioritairesPuis(tontineId, melanger(eligibles), tontine.getNombreGagnants())
             : membresDesignes(tontineId, membreIds);
 
-    List<CycleGagnant> savedGagnants = enregistrerGagnants(cycle, choisis);
+    List<CycleGagnant> savedGagnants = enregistrerGagnants(cycle, choisis, caller);
     for (TontineMembre membre : choisis) {
       auditService.log(
           caller, "cycles_tontine", cycleId, "gagnant_ajoute", null, membre.getId().toString());
@@ -1262,9 +1271,11 @@ public class CycleServiceImpl implements CycleService {
 
   /**
    * Enregistre les gagnants du tour : le net est partagé en francs entiers, somme exacte (le franc
-   * de reste va aux premiers désignés), et chaque membre est marqué comme servi.
+   * de reste va aux premiers désignés), et chaque membre est marqué comme servi. Chaque part sort
+   * de la caisse commune (B29, montant brut).
    */
-  private List<CycleGagnant> enregistrerGagnants(CycleTontine cycle, List<TontineMembre> gagnants) {
+  private List<CycleGagnant> enregistrerGagnants(
+      CycleTontine cycle, List<TontineMembre> gagnants, User caller) {
     List<BigDecimal> parts = Montants.repartir(cycle.getMontantNet(), gagnants.size());
     List<CycleGagnant> enregistres = new ArrayList<>();
     for (int i = 0; i < gagnants.size(); i++) {
@@ -1272,7 +1283,7 @@ public class CycleServiceImpl implements CycleService {
       // B57 : moyen préféré du membre (sinon espèces, sinon le premier proposé), frais retirés
       MoyenPaiement moyen = cycle.getTontine().moyenRemisePour(membre.getMoyenRemisePrefere());
       BigDecimal frais = fraisPaiementService.fraisRemise(moyen, parts.get(i));
-      enregistres.add(
+      CycleGagnant gagnant =
           cycleGagnantRepository.save(
               CycleGagnant.builder()
                   .cycle(cycle)
@@ -1281,7 +1292,9 @@ public class CycleServiceImpl implements CycleService {
                   .moyenRemise(moyen)
                   .fraisRemise(frais)
                   .montantVerse(parts.get(i).subtract(frais))
-                  .build()));
+                  .build());
+      enregistres.add(gagnant);
+      journalCaisse.jackpotRemis(gagnant, parts.get(i), false, caller);
       membre.setARecuJackpot(true);
       membre.setDateJackpot(LocalDateTime.now());
       membreRepository.save(membre);
