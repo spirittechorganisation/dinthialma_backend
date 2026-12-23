@@ -22,6 +22,7 @@ import com.africa.dinthialma_backend.auth.entity.UserRoleAssignment;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
 import com.africa.dinthialma_backend.auth.service.interfaces.KeycloakAuthService;
+import com.africa.dinthialma_backend.caisse.codeList.VisibiliteCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.ConflictException;
@@ -1575,6 +1576,161 @@ class TontineServiceImplTest {
               () -> service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), les2))
           .isInstanceOf(BadRequestException.class);
       assertThat(tontine.getRegleRetrait()).isNull();
+    }
+  }
+
+  @Nested
+  @DisplayName("visibilité de la caisse (B29)")
+  class VisibiliteDeLaCaisse {
+
+    private ModifierReglagesRequest visibilite(VisibiliteCaisse v) {
+      ModifierReglagesRequest r = new ModifierReglagesRequest();
+      r.setVisibiliteCaisse(v);
+      return r;
+    }
+
+    @Test
+    @DisplayName("création : MEMBRES par défaut, choix du gestionnaire respecté")
+    void creation() throws Exception {
+      assertThat(
+              service.createTontine(gestionnaire.getKeycloakId(), rotative()).getVisibiliteCaisse())
+          .isEqualTo(VisibiliteCaisse.MEMBRES);
+      CreateTontineRequest reservee = rotative();
+      reservee.setVisibiliteCaisse(VisibiliteCaisse.GESTIONNAIRE);
+      assertThat(
+              service.createTontine(gestionnaire.getKeycloakId(), reservee).getVisibiliteCaisse())
+          .isEqualTo(VisibiliteCaisse.GESTIONNAIRE);
+    }
+
+    @Test
+    @DisplayName("BROUILLON : libre dans les deux sens, auditée, personne n'est prévenu")
+    void brouillon() throws Exception {
+      tontine.setVisibiliteCaisse(VisibiliteCaisse.MEMBRES);
+      service.modifierReglages(
+          gestionnaire.getKeycloakId(), tontine.getId(), visibilite(VisibiliteCaisse.GESTIONNAIRE));
+      assertThat(tontine.getVisibiliteCaisse()).isEqualTo(VisibiliteCaisse.GESTIONNAIRE);
+      service.modifierReglages(
+          gestionnaire.getKeycloakId(), tontine.getId(), visibilite(VisibiliteCaisse.MEMBRES));
+      assertThat(tontine.getVisibiliteCaisse()).isEqualTo(VisibiliteCaisse.MEMBRES);
+      verify(auditService)
+          .log(
+              gestionnaire,
+              "tontines",
+              tontine.getId(),
+              "visibiliteCaisse",
+              "MEMBRES",
+              "GESTIONNAIRE");
+      verify(notificationService, never())
+          .notify(any(), eq(NotificationType.CAISSE_OUVERTE), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName(
+        "en cours : GESTIONNAIRE → MEMBRES, membres prévenus (in-app), pas le gestionnaire ;"
+            + " même valeur : rien")
+    void ouverture() throws Exception {
+      tontine.setStatut(TontineStatut.ACTIVE);
+      tontine.setVisibiliteCaisse(null); // tontine antérieure : GESTIONNAIRE
+      when(membreRepository.findByTontine_IdAndDeletedAtIsNullOrderByOrdreJackpotAscCreatedAtAsc(
+              tontine.getId()))
+          .thenReturn(
+              List.of(
+                  Fixtures.membre(tontine, Fixtures.user("M1"), 1),
+                  Fixtures.membre(tontine, gestionnaire, 2),
+                  Fixtures.membre(tontine, Fixtures.user("M3"), 3)));
+
+      TontineResponse r =
+          service.modifierReglages(
+              gestionnaire.getKeycloakId(), tontine.getId(), visibilite(VisibiliteCaisse.MEMBRES));
+
+      assertThat(r.getVisibiliteCaisse()).isEqualTo(VisibiliteCaisse.MEMBRES);
+      verify(notificationService, times(2))
+          .notify(
+              any(),
+              eq(NotificationType.CAISSE_OUVERTE),
+              anyString(),
+              anyString(),
+              eq(tontine.getId()));
+      verify(notificationService, never())
+          .notify(
+              eq(gestionnaire.getId()), eq(NotificationType.CAISSE_OUVERTE), any(), any(), any());
+      verify(auditService)
+          .log(
+              gestionnaire,
+              "tontines",
+              tontine.getId(),
+              "visibiliteCaisse",
+              "GESTIONNAIRE",
+              "MEMBRES");
+
+      service.modifierReglages(
+          gestionnaire.getKeycloakId(), tontine.getId(), visibilite(VisibiliteCaisse.MEMBRES));
+      verify(notificationService, times(2))
+          .notify(any(), eq(NotificationType.CAISSE_OUVERTE), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("en cours : MEMBRES → GESTIONNAIRE refusé (VISIBILITE_CAISSE_NON_MODIFIABLE)")
+    void fermetureRefusee() {
+      tontine.setStatut(TontineStatut.SUSPENDUE);
+      tontine.setVisibiliteCaisse(VisibiliteCaisse.MEMBRES);
+      assertThatThrownBy(
+              () ->
+                  service.modifierReglages(
+                      gestionnaire.getKeycloakId(),
+                      tontine.getId(),
+                      visibilite(VisibiliteCaisse.GESTIONNAIRE)))
+          .isInstanceOf(BadRequestException.class)
+          .satisfies(
+              e ->
+                  assertThat(((CustomException) e).getCode())
+                      .isEqualTo(ErrorCode.VISIBILITE_CAISSE_NON_MODIFIABLE));
+      assertThat(tontine.getVisibiliteCaisse()).isEqualTo(VisibiliteCaisse.MEMBRES);
+    }
+
+    @Test
+    @DisplayName(
+        "tontine terminée : la caisse s'ouvre encore ; les autres réglages restent refusés")
+    void terminee() throws Exception {
+      tontine.setStatut(TontineStatut.TERMINEE);
+      tontine.setVisibiliteCaisse(VisibiliteCaisse.GESTIONNAIRE);
+
+      service.modifierReglages(
+          gestionnaire.getKeycloakId(), tontine.getId(), visibilite(VisibiliteCaisse.MEMBRES));
+      assertThat(tontine.getVisibiliteCaisse()).isEqualTo(VisibiliteCaisse.MEMBRES);
+
+      ModifierReglagesRequest autre = visibilite(null);
+      autre.setOuvertureTours(OuvertureTours.A_LA_DATE);
+      assertThatThrownBy(
+              () -> service.modifierReglages(gestionnaire.getKeycloakId(), tontine.getId(), autre))
+          .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("réglage autre que la visibilité : chaque champ compte")
+    void autresReglages() {
+      assertThat(visibilite(VisibiliteCaisse.MEMBRES).contientAutreQueVisibiliteCaisse()).isFalse();
+      ModifierReglagesRequest r = new ModifierReglagesRequest();
+      r.setModeRemise(ModeRemise.DISPONIBLE);
+      assertThat(r.contientAutreQueVisibiliteCaisse()).isTrue();
+      r = new ModifierReglagesRequest();
+      r.setRegleRetrait(RegleRetrait.LIBRE);
+      assertThat(r.contientAutreQueVisibiliteCaisse()).isTrue();
+      r = new ModifierReglagesRequest();
+      r.setRemiseAutomatique(true);
+      assertThat(r.contientAutreQueVisibiliteCaisse()).isTrue();
+      r = new ModifierReglagesRequest();
+      r.setMoyensPaiement(List.of(MoyenPaiement.CASH));
+      assertThat(r.contientAutreQueVisibiliteCaisse()).isTrue();
+      r = new ModifierReglagesRequest();
+      r.setMoyensRemise(List.of(MoyenPaiement.CASH));
+      assertThat(r.contientAutreQueVisibiliteCaisse()).isTrue();
+      r = new ModifierReglagesRequest();
+      r.setNumeroWave("221770000001");
+      assertThat(r.contientAutreQueVisibiliteCaisse()).isTrue();
+      r = new ModifierReglagesRequest();
+      r.setNumeroOrangeMoney("221770000002");
+      assertThat(r.contientAutreQueVisibiliteCaisse()).isTrue();
     }
   }
 }

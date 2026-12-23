@@ -1,6 +1,7 @@
 package com.africa.dinthialma_backend.contribution.service.impl;
 
 import com.africa.dinthialma_backend.auth.entity.User;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
@@ -80,6 +81,7 @@ public class RepriseServiceImpl implements RepriseService {
   private final AuditService auditService;
   private final NotificationService notificationService;
   private final WhatsappService whatsappService;
+  private final JournalCaisse journalCaisse;
   private final Clock horloge;
 
   // ─── Lecture ─────────────────────────────────────────────────────────────
@@ -496,8 +498,11 @@ public class RepriseServiceImpl implements RepriseService {
     tontineRepository.save(tontine);
     auditService.log(
         caller, "tontines", tontine.getId(), "reprise_figee_le", null, maintenant.toString());
+    List<Cotisation> soldes = soldesActifs(tontine.getId());
+    // B29 : les soldes de départ entrent dans la caisse commune au gel, pas avant
+    journalCaisse.soldesDepartFiges(tontine, soldes, caller);
     // Une notification par membre, avec son total (en IMPORT : tous ses versements)
-    Map<UUID, List<Cotisation>> parMembre = parMembre(soldesActifs(tontine.getId()));
+    Map<UUID, List<Cotisation>> parMembre = parMembre(soldes);
     parMembre.values().forEach(lignes -> prevenir(tontine, lignes));
     log.info("Reprise figée – tontineId={} membres={}", tontine.getId(), parMembre.size());
   }

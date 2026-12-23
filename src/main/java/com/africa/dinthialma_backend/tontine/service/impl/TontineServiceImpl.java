@@ -6,6 +6,7 @@ import com.africa.dinthialma_backend.auth.entity.UserRoleAssignment;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
 import com.africa.dinthialma_backend.auth.service.interfaces.KeycloakAuthService;
+import com.africa.dinthialma_backend.caisse.codeList.VisibiliteCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
@@ -157,6 +158,11 @@ public class TontineServiceImpl implements TontineService {
                     : OuvertureTours.A_LA_DATE)
             .remiseAutomatique(
                 type == TontineType.ROTATIVE && Boolean.TRUE.equals(request.getRemiseAutomatique()))
+            // B29 : caisse visible des membres par défaut sur une nouvelle tontine
+            .visibiliteCaisse(
+                request.getVisibiliteCaisse() != null
+                    ? request.getVisibiliteCaisse()
+                    : VisibiliteCaisse.MEMBRES)
             // B42/B54 : retraits anticipés permis par défaut sur une nouvelle épargne
             // événementielle, sauf règle contraire convenue à la création
             .regleRetrait(regleRetrait(type, request.getRegleRetrait()))
@@ -533,7 +539,10 @@ public class TontineServiceImpl implements TontineService {
     Tontine tontine = findTontineById(id);
     assertIsCreatorOrSuperAdmin(caller, tontine);
     boolean rotative = tontine.getTontineType() == TontineType.ROTATIVE;
-    if (tontine.getStatut() == TontineStatut.TERMINEE
+    // B29 : la caisse peut encore s'ouvrir aux membres sur une tontine terminée (parts à suivre)
+    boolean ouvreCaisse = verifierVisibiliteCaisse(tontine, request.getVisibiliteCaisse());
+    if ((tontine.getStatut() == TontineStatut.TERMINEE
+            && request.contientAutreQueVisibiliteCaisse())
         || (!rotative && request.getModeRemise() != null)) {
       throw new BadRequestException(
           "Les réglages de remise concernent une tontine rotative non terminée");
@@ -611,7 +620,63 @@ public class TontineServiceImpl implements TontineService {
           ModeRemise::name,
           tontine::setModeRemise);
     }
-    return toResponse(tontineRepository.save(tontine), caller);
+    if (request.getVisibiliteCaisse() != null
+        && request.getVisibiliteCaisse() != tontine.getVisibiliteCaisseEffectif()) {
+      modifier(
+          caller,
+          tontine,
+          "visibiliteCaisse",
+          tontine.getVisibiliteCaisseEffectif(),
+          request.getVisibiliteCaisse(),
+          VisibiliteCaisse::name,
+          tontine::setVisibiliteCaisse);
+    }
+    Tontine saved = tontineRepository.save(tontine);
+    if (ouvreCaisse) {
+      notifierCaisseOuverte(saved, caller);
+    }
+    return toResponse(saved, caller);
+  }
+
+  /**
+   * Visibilité de la caisse demandée (B29) : libre en BROUILLON ; ensuite seul GESTIONNAIRE →
+   * MEMBRES est permis (400 {@code VISIBILITE_CAISSE_NON_MODIFIABLE}).
+   *
+   * @return vrai si la caisse s'ouvre aux membres d'une tontine démarrée (membres à prévenir)
+   */
+  private static boolean verifierVisibiliteCaisse(Tontine tontine, VisibiliteCaisse demandee)
+      throws CustomException {
+    VisibiliteCaisse actuelle = tontine.getVisibiliteCaisseEffectif();
+    if (demandee == null || demandee == actuelle) {
+      return false;
+    }
+    if (tontine.getStatut() == TontineStatut.BROUILLON) {
+      return false;
+    }
+    if (demandee != VisibiliteCaisse.MEMBRES) {
+      throw new BadRequestException(
+          "La caisse, une fois ouverte aux membres, ne peut plus leur être cachée",
+          ErrorCode.VISIBILITE_CAISSE_NON_MODIFIABLE);
+    }
+    return true;
+  }
+
+  /** Caisse ouverte aux membres (B29) : chacun est prévenu, in-app seulement. */
+  private void notifierCaisseOuverte(Tontine tontine, User caller) {
+    membreRepository
+        .findByTontine_IdAndDeletedAtIsNullOrderByOrdreJackpotAscCreatedAtAsc(tontine.getId())
+        .stream()
+        .filter(m -> !m.getUser().getId().equals(caller.getId()))
+        .forEach(
+            m ->
+                notificationService.notify(
+                    m.getUser().getId(),
+                    NotificationType.CAISSE_OUVERTE,
+                    "Caisse de la tontine visible",
+                    "Vous pouvez désormais consulter le solde et les mouvements de la caisse de "
+                        + tontine.getNom()
+                        + ".",
+                    tontine.getId()));
   }
 
   /** Règle de retrait : choisie en événementielle (défaut LIBRE), toujours INTERDIT en rotative. */

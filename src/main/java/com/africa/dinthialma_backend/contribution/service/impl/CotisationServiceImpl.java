@@ -5,6 +5,7 @@ import com.africa.dinthialma_backend.auth.codeList.UserRole;
 import com.africa.dinthialma_backend.auth.entity.User;
 import com.africa.dinthialma_backend.auth.repository.UserRepository;
 import com.africa.dinthialma_backend.auth.repository.UserRoleAssignmentRepository;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
@@ -94,6 +95,7 @@ public class CotisationServiceImpl implements CotisationService {
   private final RemiseService remiseService;
   private final DistributionEvenementielleRepository distributionRepository;
   private final RetraitEpargneRepository retraitRepository;
+  private final JournalCaisse journalCaisse;
 
   // ─── Enregistrement ──────────────────────────────────────────────────────
 
@@ -266,6 +268,8 @@ public class CotisationServiceImpl implements CotisationService {
 
     Cotisation saved = cotisationRepository.save(cotisation);
     auditService.logCreate(admin, "cotisations", saved.getId());
+    // B29 : l'argent entre dans la caisse commune, dans la même transaction
+    journalCaisse.cotisationValidee(saved, admin);
     log.info(
         "Cotisation admin enregistrée+validée – tontineId={} cycleId={} membreId={} id={}",
         tontineId,
@@ -399,6 +403,8 @@ public class CotisationServiceImpl implements CotisationService {
         "statut",
         ancienStatut.name(),
         CotisationStatut.VALIDE.name());
+    // B29 : l'argent entre dans la caisse commune à la validation (pas à la déclaration)
+    journalCaisse.cotisationValidee(saved, caller);
     log.info("Cotisation validée – cotisationId={} par userId={}", cotisationId, caller.getId());
 
     // Notification in-app membre — cotisation validée
@@ -795,8 +801,10 @@ public class CotisationServiceImpl implements CotisationService {
           ResponseMessageConstants.CONTRIBUTION_CANNOT_EDIT, ErrorCode.COTISATION_NOT_EDITABLE);
     }
 
-    if (request.getMontant() != null
-        && request.getMontant().compareTo(cotisation.getMontant()) != 0) {
+    BigDecimal ancienMontant = cotisation.getMontant();
+    boolean montantCorrige =
+        request.getMontant() != null && request.getMontant().compareTo(ancienMontant) != 0;
+    if (montantCorrige) {
       validateMontantCotisation(tontine, request.getMontant());
       auditService.log(
           caller,
@@ -836,6 +844,10 @@ public class CotisationServiceImpl implements CotisationService {
     }
 
     Cotisation saved = cotisationRepository.save(cotisation);
+    // B29 : montant d'une cotisation déjà en caisse corrigé → inverse de l'entrée, puis nouvelle
+    if (montantCorrige && saved.getStatut() == CotisationStatut.VALIDE) {
+      journalCaisse.cotisationCorrigee(saved, ancienMontant, caller);
+    }
     log.info(
         "Cotisation modifiée par admin – cotisationId={} par userId={}",
         cotisationId,

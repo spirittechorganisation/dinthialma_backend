@@ -25,6 +25,7 @@ public interface TontineMapper {
   @Mapping(target = "distributionParMembre", ignore = true)
   @Mapping(target = "rappels", source = "tontine", qualifiedByName = "rappels")
   @Mapping(target = "ouvertureTours", source = "tontine.ouvertureToursEffectif")
+  @Mapping(target = "visibiliteCaisse", source = "tontine.visibiliteCaisseEffectif")
   @Mapping(target = "repriseFigee", expression = "java(tontine.getRepriseFigeeLe() != null)")
   @Mapping(target = "moyensPaiement", source = "tontine.moyensPaiementEffectifs")
   @Mapping(target = "moyensRemise", source = "tontine.moyensRemiseEffectifs")

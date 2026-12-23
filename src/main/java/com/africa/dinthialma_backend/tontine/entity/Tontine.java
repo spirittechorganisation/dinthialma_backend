@@ -1,6 +1,7 @@
 package com.africa.dinthialma_backend.tontine.entity;
 
 import com.africa.dinthialma_backend.auth.entity.User;
+import com.africa.dinthialma_backend.caisse.codeList.VisibiliteCaisse;
 import com.africa.dinthialma_backend.common.base.BaseEntity;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
@@ -201,6 +202,19 @@ public class Tontine extends BaseEntity {
   /** Remise du jackpot à l'échéance du tour avec l'option par défaut (B33, lot 3, rotatives). */
   @Column(name = "remise_automatique", nullable = false)
   private boolean remiseAutomatique;
+
+  /**
+   * Qui voit la caisse de la tontine (B29) : MEMBRES pour une nouvelle tontine, GESTIONNAIRE pour
+   * les tontines antérieures à V054.
+   */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "visibilite_caisse", nullable = false, length = 20)
+  private VisibiliteCaisse visibiliteCaisse;
+
+  /** Visibilité de la caisse ; GESTIONNAIRE (le plus restrictif) si non renseignée. */
+  public VisibiliteCaisse getVisibiliteCaisseEffectif() {
+    return visibiliteCaisse != null ? visibiliteCaisse : VisibiliteCaisse.GESTIONNAIRE;
+  }
 
   /** Ouverture des tours ; A_LA_REMISE (fonctionnement historique) si non renseignée. */
   public OuvertureTours getOuvertureToursEffectif() {

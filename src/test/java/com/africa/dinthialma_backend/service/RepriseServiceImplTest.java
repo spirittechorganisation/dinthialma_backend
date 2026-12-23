@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.africa.dinthialma_backend.auth.entity.User;
+import com.africa.dinthialma_backend.caisse.service.interfaces.JournalCaisse;
 import com.africa.dinthialma_backend.common.audit.AuditService;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
@@ -78,6 +79,7 @@ class RepriseServiceImplTest {
   private static final LocalDate DEBUT = LocalDate.of(2026, 11, 25);
   private static final LocalDate CAHIER = LocalDate.of(2026, 11, 1);
 
+  @Mock private JournalCaisse journalCaisse;
   @Mock private TontineRepository tontineRepository;
   @Mock private TontineMembreRepository membreRepository;
   @Mock private CycleTontineRepository cycleRepository;
@@ -722,6 +724,26 @@ class RepriseServiceImplTest {
               any());
       verify(whatsappService).sendSoldeDepart(AWA, tontine.getNom(), "2000", "02/11/2026");
       verify(whatsappService).sendSoldeDepart(BINTA, tontine.getNom(), "2000", "02/11/2026");
+    }
+  }
+
+  @Nested
+  @DisplayName("caisse commune (B29) : soldes de départ entrés au gel seulement")
+  class Caisse {
+
+    @Test
+    @DisplayName("saisie : aucun mouvement ; gel : SOLDE_DEPART une seule fois")
+    void gel() throws Exception {
+      service.enregistrer(
+          kc,
+          tontine.getId(),
+          requete(CAHIER, solde(membreAwa, "42000", null), solde(membreBinta, "36000", null)));
+      verify(journalCaisse, never()).soldesDepartFiges(any(), any(), any());
+
+      service.figer(kc, tontine.getId());
+      service.figerSiOuverte(gestionnaire, tontine);
+
+      verify(journalCaisse, times(1)).soldesDepartFiges(eq(tontine), any(), eq(gestionnaire));
     }
   }
 }

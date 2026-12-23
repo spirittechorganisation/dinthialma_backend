@@ -1,5 +1,6 @@
 package com.africa.dinthialma_backend.tontine.dto;
 
+import com.africa.dinthialma_backend.caisse.codeList.VisibiliteCaisse;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.codeList.ModeRemise;
 import com.africa.dinthialma_backend.tontine.codeList.OuvertureTours;
@@ -55,6 +56,16 @@ public class ModifierReglagesRequest {
 
   @Schema(
       description =
+          "Qui voit la caisse (B29) : MEMBRES ou GESTIONNAIRE. Libre en BROUILLON ; ensuite seul"
+              + " GESTIONNAIRE → MEMBRES est permis (sinon 400 VISIBILITE_CAISSE_NON_MODIFIABLE),"
+              + " membres prévenus (CAISSE_OUVERTE, in-app). Modifiable aussi sur une tontine"
+              + " TERMINEE.",
+      example = "MEMBRES",
+      nullable = true)
+  private VisibiliteCaisse visibiliteCaisse;
+
+  @Schema(
+      description =
           "Moyens par lesquels le gestionnaire accepte les cotisations (B57) : CASH, WAVE,"
               + " ORANGE_MONEY, au moins un. En BROUILLON seulement (sinon 400 MOYENS_NON_MODIFIABLES, même liste acceptée) ; les numéros restent modifiables à tout moment, membres actifs prévenus (NUMERO_PAIEMENT_MODIFIE).",
       example = "[\"CASH\", \"WAVE\", \"ORANGE_MONEY\"]")
@@ -87,4 +98,16 @@ public class ModifierReglagesRequest {
       nullable = true)
   @Size(max = 20, message = "Numéro trop long")
   private String numeroOrangeMoney;
+
+  /** Un réglage autre que la visibilité de la caisse est demandé. */
+  public boolean contientAutreQueVisibiliteCaisse() {
+    return modeRemise != null
+        || regleRetrait != null
+        || ouvertureTours != null
+        || remiseAutomatique != null
+        || moyensPaiement != null
+        || moyensRemise != null
+        || numeroWave != null
+        || numeroOrangeMoney != null;
+  }
 }

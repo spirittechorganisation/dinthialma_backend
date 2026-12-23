@@ -230,4 +230,12 @@ public final class ResponseMessageConstants {
 
   // ─── Journal des envois WhatsApp / SMS (B59, R6) ───────────────────────────
   public static final String ENVOIS_LIST_SUCCESS = "Journal des envois récupéré avec succès";
+
+  // ─── Caisse de la tontine (B29) ────────────────────────────────────────────
+  public static final String CAISSE_SUCCESS = "Caisse récupérée avec succès";
+  public static final String CAISSE_MOUVEMENTS_SUCCESS =
+      "Mouvements de caisse récupérés avec succès";
+  public static final String CAISSE_AJUSTEMENT_CREATED = "Ajustement de caisse enregistré";
+  public static final String CAISSE_NON_VISIBLE =
+      "La caisse de cette tontine est réservée au gestionnaire";
 }
