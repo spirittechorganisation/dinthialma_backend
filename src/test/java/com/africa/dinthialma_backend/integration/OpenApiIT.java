@@ -29,4 +29,33 @@ class OpenApiIT extends AbstractIntegrationTest {
     assertThat(schemas.path("JackpotRecu").path("properties").has("montantVerse")).isTrue();
     assertThat(schemas.path("TontineCotisant").path("properties").has("montantAEnvoyer")).isTrue();
   }
+
+  @Test
+  @DisplayName("Lignes de l'import du cahier et de la distribution finale : deux schémas distincts")
+  void lignesDistinctes() {
+    JsonNode schemas = api.get("/api-docs", null).json().path("components").path("schemas");
+
+    assertThat(schemas.has("Ligne")).isFalse();
+    assertThat(schemas.path("LigneImportCahier").path("properties").has("motif")).isTrue();
+    assertThat(schemas.path("LigneDistributionFinale").path("properties").has("montantVerse"))
+        .isTrue();
+    assertThat(
+            schemas
+                .path("RepriseImportResponse")
+                .path("properties")
+                .path("lignes")
+                .path("items")
+                .path("$ref")
+                .asText())
+        .endsWith("/LigneImportCahier");
+    assertThat(
+            schemas
+                .path("DistributionFinaleResponse")
+                .path("properties")
+                .path("lignes")
+                .path("items")
+                .path("$ref")
+                .asText())
+        .endsWith("/LigneDistributionFinale");
+  }
 }

@@ -49,7 +49,7 @@ public class RepriseImportResponse {
   @Schema(description = "Toutes les lignes, dans l'ordre du fichier")
   private List<Ligne> lignes;
 
-  @Schema(description = "Une ligne du fichier et son sort")
+  @Schema(name = "LigneImportCahier", description = "Une ligne du fichier et son sort")
   @Getter
   @Builder
   public static class Ligne {
