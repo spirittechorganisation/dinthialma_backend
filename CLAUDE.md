@@ -44,7 +44,7 @@
 | `/login` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | username(phone/email) + password + clientType ; `appareilId` (B53) : appareil identifié + PIN configuré + pas SUPER_ADMIN → jeton hors ligne, session de confiance |
 | `/logout` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | révoque session Keycloak |
 | `/refresh` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | refresh_token (normal ou hors ligne) → nouveaux tokens ; la session de l'appareil reçoit le nouveau (rotation, B53) |
-| `/register/send-otp` | POST | ✅ | – | – | – | – | envoie OTP (SMS Orange, voir « Aiguillage des messages ») ; 3 envois / numéro / heure tous motifs (`OTP_RATE_LIMITED`), 5 essais par code (`OTP_TOO_MANY_ATTEMPTS`) – SE07 ; par adresse IP, tous numéros et motifs (les trois `send-otp`) : 10 / heure, 30 / 24 h (`OTP_RATE_LIMITED`, `data.retryAfterSeconds`) ; garde-fous SMS ensuite (3 SMS / numéro / jour, plafond quotidien) |
+| `/register/send-otp` | POST | ✅ | – | – | – | – | envoie OTP (SMS Orange, voir « Aiguillage des messages ») ; 3 envois / numéro / heure tous motifs (`OTP_RATE_LIMITED`), 5 essais par code (`OTP_TOO_MANY_ATTEMPTS`) – SE07 ; par adresse IP, tous numéros et motifs : **désactivée par défaut** (`OTP_LIMITE_PAR_IP`, en attente d'IN42), 30 / heure, 100 / 24 h (`OTP_RATE_LIMITED`, `data.retryAfterSeconds`) ; garde-fous SMS ensuite (3 SMS / numéro / jour, plafond quotidien) |
 | `/register/verify-otp` | POST | ✅ | – | – | – | – | vérifie OTP |
 | `/register/complete` | POST | ✅ | – | – | – | – | finalise inscription ; avec `clientType` (+`deviceInfo`) : connexion automatique, jetons à plat dans la réponse comme `/login` |
 | `/forgot-password/send-otp` | POST | ✅ | – | – | – | – | anti-énumération |
@@ -204,7 +204,7 @@
 | `/dashboard/users/{id}/roles` | PUT | ❌ | ✅ | Modifier les rôles |
 | `/dashboard/contributions` | GET | ❌ | ✅ | Toutes cotisations (pageable, filtres cumulables `?statut=` `?tontineId=`) |
 | `/envois` | GET | ❌ | ✅ | Journal des envois WhatsApp / SMS (B59, R6) : pageable (tri `createdAt` DESC), filtres `?statut=` (multi : ENVOYE \| ECHEC \| IGNORE \| SIMULE \| DIFFERE \| BLOQUE), `?canal=`, `?famille=`, `?userId=` ou `?telephone=` (inconnu = vide), `?du=&au=` inclus ; numéro masqué, jamais le texte ; 90 jours |
-| `/envois/statistiques` | GET | ❌ | ✅ | Compteurs (`?du=&au=` inclus, défaut aujourd'hui ; `du` > `au` → `INVALID_PARAMETER`) : par canal SMS / WHATSAPP total, envoyés, échecs, bloqués, différés, simulés, ignorés + `parStatut`, `parFamille`, `parType` ; `sms` du jour : `fournisseur`, `plafondQuotidien`, `comptesAujourdhui`, `restantsAujourdhui`, `parNumeroParJour`, `enAttenteNuit`, `soldeFournisseur` (Orange : `unitesRestantes`, `statut`, `expiration`, `offre`, `erreur`, `luLe`, lu au plus toutes les 5 min ; absent pour LAM / simulé) ; `aiguillage` (types par canal) |
+| `/envois/statistiques` | GET | ❌ | ✅ | Compteurs (`?du=&au=` inclus, défaut aujourd'hui ; `du` > `au` → `INVALID_PARAMETER`) : par canal SMS / WHATSAPP total, envoyés, échecs, bloqués, différés, simulés, ignorés + `parStatut`, `parFamille`, `parType` ; `sms` du jour : `fournisseur`, `plafondQuotidien`, `comptesAujourdhui`, `restantsAujourdhui`, `parNumeroParJour`, `enAttenteNuit`, `soldeFournisseur` toujours présent : `etat` CONNU \| INCONNU (illisible, ou LAM / simulé : `SOLDE_NON_FOURNI`), Orange : `unitesRestantes`, `statut`, `expiration`, `offre`, `luLe`, lu au plus toutes les 5 min ; jamais de 500 ni de jeton / identifiant ; `aiguillage` (types par canal) |
 | `/my-dashboard` | GET | ✅ | ✅ | Métriques de l'admin pour ses tontines (`tontines` = `PagedModel`) + agrégats globaux : `nombreTontinesGerees`, `montantTotalValide`, `totalMembres`, `totalCotisationsEnAttente/EnRetard`, `totalDemandesEnAttente`, `totalCollecteToursEnCours`, `totalAttenduToursEnCours` ; par tontine : `gagnantsADesigner`, `demandesEnAttente`, `prioritesEnAttente`, `retraitsEnAttente` (B42 lot 2), `toursARemettre` (tours EN_COURS antérieurs au tour en cours, B33 lot 3) + `cycleEnCours` (le plus récent des tours EN_COURS ; `montantCollecte`, `montantEnAttente`, `montantAttendu` = `montantJackpotPrevu` sur le tour complet, `tousPayes`, `nombreEcheances`, `numeroEcheanceCourante`, `membresAyantPaye` / `membresEnAttente` sur l'échéance courante, `membresActifs`) (B32) |
 
 ### 🙋 Mon espace (`/v1/me`)
@@ -945,7 +945,9 @@ cd docker && docker compose up -d
 | `ORANGE_SMS_NUMERO_EXPEDITEUR` | `2210000` | Numéro d'expéditeur du Sénégal donné par la documentation Orange (`tel:+2210000`) |
 | `ORANGE_SMS_NOM_EXPEDITEUR` | – | Nom d'expéditeur, envoyé seulement s'il est renseigné (validé par Orange au préalable) |
 | `SMS_PLAFOND_QUOTIDIEN` | `200` | SMS par jour, tous destinataires ; au-delà rien ne part (alerte ERROR, `BLOQUE`) |
-| `OTP_MAX_PAR_IP_HEURE`, `OTP_MAX_PAR_IP_JOUR` | `10`, `30` | Envois d'OTP par adresse IP (heure, 24 h glissantes), tous numéros et motifs ; adresse gardée en empreinte HMAC (clé : `dinthialma.otp.cle-empreinte-ip`, défaut `TOKEN_ENCRYPTION_KEY`) |
+| `OTP_LIMITE_PAR_IP` | `false` | Limite des OTP par adresse IP ; à passer à `true` seulement quand le proxy écrase `X-Forwarded-For` (IN42) |
+| `OTP_MAX_PAR_IP_HEURE`, `OTP_MAX_PAR_IP_JOUR` | `30`, `100` | Seuils par adresse (heure, 24 h glissantes), tous numéros et motifs ; adresse gardée en empreinte HMAC (clé `dinthialma.otp.limite-par-ip.cle-empreinte`, défaut `TOKEN_ENCRYPTION_KEY`) |
+| `OTP_PROXIES_DE_CONFIANCE` | réseaux privés + boucle locale | Connexions dont on lit `X-Forwarded-For` (valeur la plus à droite) ; toute autre connexion : adresse TCP |
 | `NOTIFICATIONS_SMS` | `OTP,JACKPOT,RETRAIT_ACCEPTE,RETRAIT_REFUSE,RAPPEL_ECHEANCE` | Types de message envoyés en SMS (voir « Aiguillage des messages ») |
 | `NOTIFICATIONS_WHATSAPP` | *(vide)* | Types envoyés en WhatsApp (désactivé tant qu'aucun numéro officiel n'existe) |
 | `SCHEDULING_POOL_SIZE` | `4` | Fils des tâches planifiées (`@Scheduled`) : une tâche lente ne retarde pas les autres |
@@ -968,9 +970,12 @@ notification dans l'application est toujours créée par l'appelant.
   `FournisseurSmsLam` (code historique), `FournisseurSmsSimule` (journaux, numéro masqué, code OTP visible
   seulement avec `dinthialma.otp.afficher-dans-logs`). Erreurs : motif court (`ORANGE_401`, `DELAI_DEPASSE`…),
   aucune nouvelle tentative ; solde épuisé, contrat expiré, identifiants ou accès refusés → `ALERTE SMS` (ERROR).
-- **Anti-pompage** (`OtpGardeService`, avant tout SMS d'OTP) : 3 par numéro et par heure, puis par adresse IP
-  10 par heure et 30 par 24 h (`envois_otp.ip_empreinte`, V056 ; adresse lue par `AdresseClient` derrière le proxy,
-  `forward-headers-strategy: framework`) ; hors requête HTTP, pas de limite par IP.
+- **Anti-pompage** (`OtpGardeService`, avant tout SMS d'OTP) : 3 par numéro et par heure ; par adresse IP
+  (désactivée par défaut, `OTP_LIMITE_PAR_IP`) 30 par heure et 100 par 24 h (`envois_otp.ip_empreinte`, V056).
+  Adresse : `common/security/AdresseClient`, sur la requête **d'origine** (sous le `ForwardedHeaderFilter`, dont
+  `getRemoteAddr()` rend la valeur la plus à gauche de `X-Forwarded-For`, forgeable) ; connexion d'un proxy de
+  confiance → valeur la plus à droite de `X-Forwarded-For` (proxies sautés), sinon adresse TCP ; proxy sans en-tête
+  → aucune limite (jamais tous regroupés sous l'adresse du proxy) ; `Forwarded` et `X-Real-IP` jamais lus.
 - **Console** : `GET /v1/admin/envois/statistiques` (SUPER_ADMIN) : compteurs par canal, SMS du jour et restants
   avant le plafond, file de nuit, solde Orange (`GET /sms/admin/v1/contracts?country=SEN`, gardé 5 min,
   `FournisseurSms.solde()`).

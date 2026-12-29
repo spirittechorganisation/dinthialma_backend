@@ -4,6 +4,7 @@ import com.africa.dinthialma_backend.notification.codeList.CanalEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.CanalNotification;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.CodeFournisseurSms;
+import com.africa.dinthialma_backend.notification.codeList.EtatSolde;
 import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -59,19 +60,27 @@ public record StatistiquesEnvoisResponse(
           int parNumeroParJour,
       @Schema(description = "SMS demandés pendant les heures calmes, en attente de 6 h")
           long enAttenteNuit,
-      @Schema(description = "Solde chez le fournisseur ; absent si le fournisseur ne le donne pas")
+      @Schema(
+              description =
+                  "Solde chez le fournisseur ; toujours présent, `etat` INCONNU s'il n'a"
+                      + " pas pu être lu")
           SoldeFournisseur soldeFournisseur) {}
 
   /** Solde chez le fournisseur (Orange : contrats du Sénégal), lu au plus toutes les 5 min. */
   @Builder
   @Schema(name = "StatistiquesSoldeFournisseur")
   public record SoldeFournisseur(
+      @Schema(description = "CONNU (lu chez le fournisseur) ou INCONNU (illisible ou non fourni)")
+          EtatSolde etat,
       @Schema(description = "SMS restants (unités disponibles), absent si la lecture a échoué")
           Long unitesRestantes,
       @Schema(description = "Statut du contrat (ACTIVE, EXPIRED)") String statut,
       @Schema(description = "Expiration la plus proche du contrat") Instant expiration,
       String offre,
-      @Schema(description = "Motif court si la lecture a échoué (ORANGE_401, DELAI_DEPASSE…)")
+      @Schema(
+              description =
+                  "Motif court si INCONNU (ORANGE_401, DELAI_DEPASSE, SOLDE_NON_FOURNI…) ; jamais"
+                      + " de jeton ni d'identifiant")
           String erreur,
       @Schema(description = "Moment de la lecture chez le fournisseur") Instant luLe) {}
 }

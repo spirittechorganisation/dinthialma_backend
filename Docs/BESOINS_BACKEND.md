@@ -1288,27 +1288,37 @@ documentation technique est commune aux pays : « SMS Africa and Middle East »,
   - compteurs `sms_quotas` (V055) : réservation atomique avant l'envoi (plusieurs instances), empreinte SHA-256
     du numéro, place rendue si l'envoi échoue, purge chaque nuit.
 - **Anti-pompage** (complété le 2026-12-29) : avant tout SMS d'OTP, `OtpGardeService` applique 3 envois par
-  numéro et par heure (SE07), puis **par adresse IP, tous numéros et motifs** (inscription, mot de passe et PIN
-  oubliés, changement de numéro) : **10 par heure et 30 par 24 h glissantes** (`OTP_MAX_PAR_IP_HEURE`,
-  `OTP_MAX_PAR_IP_JOUR`) ; au-delà 429 `OTP_RATE_LIMITED` avec `data.retryAfterSeconds` (même code que la limite
-  par numéro, message « depuis cette connexion »). L'adresse n'est jamais stockée : empreinte HMAC-SHA-256
-  (`envois_otp.ip_empreinte`, V056). Puis 3 SMS par numéro et par jour et le plafond global.
-  - **Limites** : un attaquant disposant de nombreuses adresses (réseau de machines, proxys) reste borné par le
-    plafond quotidien ; un captcha sur l'inscription reste à décider. À l'inverse, plusieurs abonnés mobiles
-    partagent souvent une même adresse publique (CGNAT des opérateurs) : 10 / heure est une valeur prudente, à
-    relever si des refus légitimes apparaissent (journal `limite par adresse IP atteinte`).
-  - **Adresse réelle** : lue derrière le proxy (`forward-headers-strategy: framework`, premier `X-Forwarded-For`).
-    Traefik (compose `prod`) remplace l'en-tête envoyé par un client non approuvé. Avec nginx (compose `vps`, son
-    `nginx.conf` n'est pas dans le dépôt), il faut `proxy_set_header X-Forwarded-For $remote_addr;` et **non**
-    `$proxy_add_x_forwarded_for` (qui garde la valeur fournie par le client : limite contournable).
+  numéro et par heure (SE07), puis, **si elle est activée**, une limite **par adresse IP, tous numéros et motifs**
+  (inscription, mot de passe et PIN oubliés, changement de numéro), puis 3 SMS par numéro et par jour et le plafond
+  global. Au-delà : 429 `OTP_RATE_LIMITED` avec `data.retryAfterSeconds` (même code que la limite par numéro,
+  message « Trop de codes demandés depuis cette connexion. Réessayez plus tard. »). L'adresse n'est jamais
+  stockée : empreinte HMAC-SHA-256 (`envois_otp.ip_empreinte`, V056).
+  - **Désactivée par défaut** (`OTP_LIMITE_PAR_IP=false`) tant que Traefik n'écrase pas `X-Forwarded-For` en
+    production (IN42). À activer ensuite par variable d'environnement, sans nouvelle image.
+  - **Adresse retenue** (`AdresseClient`) : on ne fait confiance qu'à ce que pose le proxy. La requête d'origine est
+    lue, pas celle du `ForwardedHeaderFilter` de Spring (`forward-headers-strategy: framework`), dont
+    `getRemoteAddr()` rend la valeur la plus à **gauche** de `X-Forwarded-For`, fournie par le client. Connexion
+    TCP venant d'un proxy de confiance (`OTP_PROXIES_DE_CONFIANCE`, défaut : réseaux privés et boucle locale, soit
+    le réseau Docker) → `X-Forwarded-For` lu de droite à gauche, proxies de confiance sautés ; connexion venant
+    d'ailleurs → son adresse, en-têtes ignorés ; proxy sans `X-Forwarded-For` → **aucune limite par IP** (plutôt
+    que regrouper tout le monde sous l'adresse du proxy). `Forwarded` et `X-Real-IP` ne sont jamais lus ; une
+    valeur qui n'est pas une adresse IP littérale est écartée (pas de résolution DNS).
+  - **Seuils : 30 par heure, 100 par 24 h** (`OTP_MAX_PAR_IP_HEURE`, `OTP_MAX_PAR_IP_JOUR`). Les opérateurs
+    mobiles font partager une même adresse publique à de nombreux abonnés (CGNAT) : un seuil bas bloquerait des
+    inscriptions légitimes le jour d'un lancement. La limite par IP ne sert qu'à freiner un robot posté sur une
+    seule adresse ; la vraie protection reste la limite par numéro (3 / heure, 3 SMS / jour) et le plafond SMS
+    quotidien, qui borne le coût quel que soit le nombre d'adresses. Captcha à l'inscription : non décidé.
+  - Avec nginx (compose `vps`, `nginx.conf` absent du dépôt) : `proxy_set_header X-Forwarded-For
+    $proxy_add_x_forwarded_for;` convient désormais (la valeur ajoutée par nginx est la plus à droite).
 - **Console des envois** : `GET /v1/admin/envois/statistiques?du=&au=` (SUPER_ADMIN, défaut aujourd'hui) :
   - par canal (SMS, WHATSAPP) : total, envoyés, échecs, bloqués, différés, simulés, ignorés, puis par statut,
     famille et type de message ;
   - SMS du jour : fournisseur, plafond, SMS comptés et **restants avant le plafond**, limite par numéro, SMS en
     attente de 6 h ;
-  - **solde Orange** : SMS restants (`availableUnits` des contrats du Sénégal additionnés), statut ACTIVE / EXPIRED,
-    expiration la plus proche, offre ; lu au plus toutes les 5 minutes, `erreur` (ex. `ORANGE_401`) si illisible ;
-    absent avec LAfricaMobile ou le mode simulé ;
+  - **solde Orange** : `etat` CONNU ou INCONNU ; SMS restants (`availableUnits` des contrats du Sénégal
+    additionnés), statut ACTIVE / EXPIRED, expiration la plus proche, offre ; lu au plus toutes les 5 minutes.
+    Illisible (erreur, délai, identifiants) : INCONNU avec un motif court (`ORANGE_401`…), jamais d'erreur 500 ;
+    LAfricaMobile ou simulé : INCONNU, `SOLDE_NON_FOURNI`. Ni jeton, ni identifiant client, ni secret ;
   - aiguillage en vigueur (types par canal).
 - **Consentement** : le backend n'enregistre aucune acceptation des conditions d'utilisation (ni champ à
   l'inscription, ni date) ; impossible de vérifier ici que les CGU affichées par le front couvrent les SMS — à

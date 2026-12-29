@@ -55,6 +55,22 @@ public class ApiClient {
     return envoyer("DELETE", chemin, jeton, corps);
   }
 
+  /** POST JSON avec des en-têtes en plus (ex. {@code X-Forwarded-For} forgé par un client). */
+  public Reponse postAvecEntetes(
+      String chemin, String jeton, Object corps, Map<String, String> entetes) {
+    try {
+      return executer(
+          "POST",
+          chemin,
+          jeton,
+          "application/json",
+          HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(corps)),
+          entetes);
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   /** Corps brut (ex. JSON volontairement illisible). */
   public Reponse postBrut(String chemin, String jeton, String corpsBrut) {
     return executer(
@@ -105,6 +121,16 @@ public class ApiClient {
       String jeton,
       String typeContenu,
       HttpRequest.BodyPublisher corps) {
+    return executer(methode, chemin, jeton, typeContenu, corps, Map.of());
+  }
+
+  private Reponse executer(
+      String methode,
+      String chemin,
+      String jeton,
+      String typeContenu,
+      HttpRequest.BodyPublisher corps,
+      Map<String, String> entetes) {
     try {
       HttpRequest.Builder req =
           HttpRequest.newBuilder(URI.create(baseUrl + chemin))
@@ -112,6 +138,7 @@ public class ApiClient {
               .header("Content-Type", typeContenu)
               .method(methode, corps);
       if (jeton != null) req.header("Authorization", "Bearer " + jeton);
+      entetes.forEach(req::header);
       HttpResponse<byte[]> res = http.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
       return new Reponse(res.statusCode(), res.body(), res.headers().map());
     } catch (IOException e) {

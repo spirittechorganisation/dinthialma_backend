@@ -158,10 +158,16 @@ dinthialma:
   app:
     url: ${APP_URL:https://www.dinthialma.com}
   # Anti-pompage des SMS : envois d'OTP par adresse IP (tous numéros et motifs), en plus des
-  # 3 par numéro et par heure. Plusieurs abonnés mobiles partagent souvent une même IP (CGNAT).
+  # 3 par numéro et par heure et du plafond SMS quotidien. DÉSACTIVÉE par défaut tant que le proxy
+  # de production ne pose pas une adresse fiable (IN42). Seuils larges : de nombreux abonnés
+  # mobiles partagent une même IP publique (CGNAT des opérateurs).
   otp:
-    max-par-ip-heure: ${OTP_MAX_PAR_IP_HEURE:10}
-    max-par-ip-jour: ${OTP_MAX_PAR_IP_JOUR:30}
+    limite-par-ip:
+      active: ${OTP_LIMITE_PAR_IP:false}
+      par-heure: ${OTP_MAX_PAR_IP_HEURE:30}
+      par-jour: ${OTP_MAX_PAR_IP_JOUR:100}
+      # Connexions dont on lit X-Forwarded-For (valeur la plus à droite) ; les autres : adresse TCP
+      proxies-de-confiance: ${OTP_PROXIES_DE_CONFIANCE:127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
   # Configuration publique exposée au front (GET /v1/public/config) – vide = non renseigné
   support:
     whatsapp: ${SUPPORT_WHATSAPP:}

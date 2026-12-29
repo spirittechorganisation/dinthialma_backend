@@ -9,6 +9,7 @@ import com.africa.dinthialma_backend.notification.codeList.CanalEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.CanalNotification;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.CodeFournisseurSms;
+import com.africa.dinthialma_backend.notification.codeList.EtatSolde;
 import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
 import com.africa.dinthialma_backend.notification.dto.StatistiquesEnvoisResponse;
@@ -23,10 +24,13 @@ import com.africa.dinthialma_backend.notification.service.QuotasSms;
 import com.africa.dinthialma_backend.notification.service.interfaces.StatistiquesEnvoisService;
 import com.africa.dinthialma_backend.notification.sms.FournisseurSms;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,8 +39,15 @@ import org.springframework.transaction.annotation.Transactional;
  * Compteurs des envois (journal B59, R6), SMS du jour ({@code sms_quotas}, file de nuit) et solde
  * du fournisseur. Aucun numéro ni texte : des nombres seulement.
  */
+@Slf4j
 @Service
 public class StatistiquesEnvoisServiceImpl implements StatistiquesEnvoisService {
+
+  /** Le fournisseur ne donne pas de solde (LAfricaMobile, simulé). */
+  static final String SOLDE_NON_FOURNI = "SOLDE_NON_FOURNI";
+
+  /** Lecture impossible sans motif du fournisseur. */
+  static final String LECTURE_IMPOSSIBLE = "LECTURE_IMPOSSIBLE";
 
   private final AccessControl accessControl;
   private final EnvoiMessageRepository envois;
@@ -111,20 +122,7 @@ public class StatistiquesEnvoisServiceImpl implements StatistiquesEnvoisService 
 
   private SmsDuJour smsDuJour(LocalDate aujourdhui) {
     long comptes = quotas.nombre(aujourdhui, QuotasSms.GLOBAL);
-    SoldeFournisseur solde =
-        fournisseur
-            .solde()
-            .map(
-                s ->
-                    SoldeFournisseur.builder()
-                        .unitesRestantes(s.unitesRestantes())
-                        .statut(s.statut())
-                        .expiration(s.expiration())
-                        .offre(s.offre())
-                        .erreur(s.erreur())
-                        .luLe(s.luLe())
-                        .build())
-            .orElse(null);
+    SoldeFournisseur solde = solde();
     return SmsDuJour.builder()
         .fournisseur(codeFournisseur)
         .jour(aujourdhui)
@@ -135,6 +133,39 @@ public class StatistiquesEnvoisServiceImpl implements StatistiquesEnvoisService 
         .enAttenteNuit(differes.count())
         .soldeFournisseur(solde)
         .build();
+  }
+
+  /**
+   * Solde du fournisseur, jamais d'exception : illisible ou non fourni → INCONNU avec un motif
+   * court. Seuls des nombres, un statut, une date et une offre sortent (ni jeton ni identifiant).
+   */
+  private SoldeFournisseur solde() {
+    Optional<FournisseurSms.Solde> lu;
+    try {
+      lu = fournisseur.solde();
+    } catch (RuntimeException e) {
+      log.warn("Solde SMS illisible ({})", e.getClass().getSimpleName());
+      return inconnu(LECTURE_IMPOSSIBLE, null);
+    }
+    if (lu.isEmpty()) {
+      return inconnu(SOLDE_NON_FOURNI, null);
+    }
+    FournisseurSms.Solde s = lu.get();
+    if (s.erreur() != null || s.unitesRestantes() == null) {
+      return inconnu(s.erreur() == null ? LECTURE_IMPOSSIBLE : s.erreur(), s.luLe());
+    }
+    return SoldeFournisseur.builder()
+        .etat(EtatSolde.CONNU)
+        .unitesRestantes(s.unitesRestantes())
+        .statut(s.statut())
+        .expiration(s.expiration())
+        .offre(s.offre())
+        .luLe(s.luLe())
+        .build();
+  }
+
+  private static SoldeFournisseur inconnu(String motif, Instant luLe) {
+    return SoldeFournisseur.builder().etat(EtatSolde.INCONNU).erreur(motif).luLe(luLe).build();
   }
 
   /** Compteurs d'un canal, alimentés ligne à ligne. */

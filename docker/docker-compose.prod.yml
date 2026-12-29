@@ -101,8 +101,10 @@ services:
       # SMS – fournisseur (ORANGE en production), garde-fous, aiguillage des messages
       SMS_FOURNISSEUR: ${SMS_FOURNISSEUR:-ORANGE}
       SMS_PLAFOND_QUOTIDIEN: ${SMS_PLAFOND_QUOTIDIEN:-200}
-      OTP_MAX_PAR_IP_HEURE: ${OTP_MAX_PAR_IP_HEURE:-10}
-      OTP_MAX_PAR_IP_JOUR: ${OTP_MAX_PAR_IP_JOUR:-30}
+      # Limite des OTP par IP : false tant que le proxy n'écrase pas X-Forwarded-For (IN42)
+      OTP_LIMITE_PAR_IP: ${OTP_LIMITE_PAR_IP:-false}
+      OTP_MAX_PAR_IP_HEURE: ${OTP_MAX_PAR_IP_HEURE:-30}
+      OTP_MAX_PAR_IP_JOUR: ${OTP_MAX_PAR_IP_JOUR:-100}
       ORANGE_SMS_CLIENT_ID: ${ORANGE_SMS_CLIENT_ID:-}
       ORANGE_SMS_CLIENT_SECRET: ${ORANGE_SMS_CLIENT_SECRET:-}
       ORANGE_SMS_EN_TETE_AUTORISATION: ${ORANGE_SMS_EN_TETE_AUTORISATION:-}

@@ -19,6 +19,7 @@ import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.TooManyRequestsException;
+import com.africa.dinthialma_backend.common.security.AdresseClient;
 import com.africa.dinthialma_backend.common.util.Empreintes;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -60,9 +61,11 @@ class OtpLimiteParIpTest {
             envoiRepository,
             otpRepository,
             phoneChangeRepository,
-            Clock.fixed(MAINTENANT.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
-    ReflectionTestUtils.setField(service, "maxParIpHeure", 10);
-    ReflectionTestUtils.setField(service, "maxParIpJour", 30);
+            Clock.fixed(MAINTENANT.toInstant(ZoneOffset.UTC), ZoneOffset.UTC),
+            new AdresseClient(AdresseClient.PROXIES_PAR_DEFAUT));
+    ReflectionTestUtils.setField(service, "limiteIpActive", true);
+    ReflectionTestUtils.setField(service, "maxParIpHeure", 30);
+    ReflectionTestUtils.setField(service, "maxParIpJour", 100);
     ReflectionTestUtils.setField(service, "cleEmpreinteIp", CLE);
     MockHttpServletRequest requete = new MockHttpServletRequest();
     requete.setRemoteAddr(ADRESSE);
@@ -78,9 +81,9 @@ class OtpLimiteParIpTest {
   @DisplayName("sous les limites : adresse verrouillée, empreinte enregistrée (jamais l'adresse)")
   void autorise() throws Exception {
     when(envoiRepository.countByIpEmpreinteAndCreatedAtAfter(EMPREINTE, MAINTENANT.minusHours(1)))
-        .thenReturn(9L);
-    when(envoiRepository.countByIpEmpreinteAndCreatedAtAfter(EMPREINTE, MAINTENANT.minusDays(1)))
         .thenReturn(29L);
+    when(envoiRepository.countByIpEmpreinteAndCreatedAtAfter(EMPREINTE, MAINTENANT.minusDays(1)))
+        .thenReturn(99L);
 
     service.autoriserEnvoi(TEL, Constants.OtpPurpose.REGISTRATION);
 
@@ -92,10 +95,10 @@ class OtpLimiteParIpTest {
   }
 
   @Test
-  @DisplayName("11ᵉ demande de l'heure depuis la même adresse, autre numéro → 429 OTP_RATE_LIMITED")
+  @DisplayName("31ᵉ demande de l'heure depuis la même adresse, autre numéro → 429 OTP_RATE_LIMITED")
   void limiteHoraire() {
     when(envoiRepository.countByIpEmpreinteAndCreatedAtAfter(EMPREINTE, MAINTENANT.minusHours(1)))
-        .thenReturn(10L);
+        .thenReturn(30L);
     EnvoiOtp ancien = EnvoiOtp.builder().createdAt(MAINTENANT.minusMinutes(45)).build();
     when(envoiRepository.findTopByIpEmpreinteAndCreatedAtAfterOrderByCreatedAtAsc(
             EMPREINTE, MAINTENANT.minusHours(1)))
@@ -114,12 +117,12 @@ class OtpLimiteParIpTest {
   }
 
   @Test
-  @DisplayName("31ᵉ demande sur 24 h → 429, attente jusqu'à la sortie de la plus ancienne")
+  @DisplayName("101ᵉ demande sur 24 h → 429, attente jusqu'à la sortie de la plus ancienne")
   void limiteQuotidienne() {
     when(envoiRepository.countByIpEmpreinteAndCreatedAtAfter(EMPREINTE, MAINTENANT.minusHours(1)))
         .thenReturn(2L);
     when(envoiRepository.countByIpEmpreinteAndCreatedAtAfter(EMPREINTE, MAINTENANT.minusDays(1)))
-        .thenReturn(30L);
+        .thenReturn(100L);
     EnvoiOtp ancien = EnvoiOtp.builder().createdAt(MAINTENANT.minusHours(20)).build();
     when(envoiRepository.findTopByIpEmpreinteAndCreatedAtAfterOrderByCreatedAtAsc(
             EMPREINTE, MAINTENANT.minusDays(1)))
@@ -136,7 +139,7 @@ class OtpLimiteParIpTest {
   @DisplayName("plus ancienne introuvable : attente de toute la fenêtre")
   void sansPlusAncienne() {
     when(envoiRepository.countByIpEmpreinteAndCreatedAtAfter(EMPREINTE, MAINTENANT.minusHours(1)))
-        .thenReturn(12L);
+        .thenReturn(31L);
     when(envoiRepository.findTopByIpEmpreinteAndCreatedAtAfterOrderByCreatedAtAsc(
             EMPREINTE, MAINTENANT.minusHours(1)))
         .thenReturn(Optional.empty());
@@ -157,6 +160,19 @@ class OtpLimiteParIpTest {
     assertThatThrownBy(() -> service.autoriserEnvoi(TEL, Constants.OtpPurpose.REGISTRATION))
         .hasMessage(ResponseMessageConstants.AUTH_OTP_RATE_LIMITED);
     verify(envoiRepository, never()).countByIpEmpreinteAndCreatedAtAfter(anyString(), any());
+  }
+
+  @Test
+  @DisplayName("désactivée (défaut, IN42) : aucune lecture d'adresse, envoi sans empreinte")
+  void desactivee() throws Exception {
+    ReflectionTestUtils.setField(service, "limiteIpActive", false);
+
+    service.autoriserEnvoi(TEL, Constants.OtpPurpose.REGISTRATION);
+
+    verify(envoiRepository, never()).countByIpEmpreinteAndCreatedAtAfter(anyString(), any());
+    ArgumentCaptor<EnvoiOtp> envoi = ArgumentCaptor.forClass(EnvoiOtp.class);
+    verify(envoiRepository).save(envoi.capture());
+    assertThat(envoi.getValue().getIpEmpreinte()).isNull();
   }
 
   @Test

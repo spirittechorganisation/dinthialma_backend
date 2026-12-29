@@ -10,10 +10,10 @@ keycloak:
 dinthialma:
   app:
     url: https://test.dinthialma.local
-  # Toute la suite d'intégration demande ses OTP depuis 127.0.0.1
+  # Limite par IP désactivée (défaut) ; LimiteOtpParIpIT l'active le temps de ses tests
   otp:
-    max-par-ip-heure: 100000
-    max-par-ip-jour: 100000
+    limite-par-ip:
+      active: false
   version-minimale-app: 2.0.0
   version-recommandee-app: 2.1.0
   bootstrap:

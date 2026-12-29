@@ -17,6 +17,7 @@ import com.africa.dinthialma_backend.notification.codeList.CanalEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.CanalNotification;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.CodeFournisseurSms;
+import com.africa.dinthialma_backend.notification.codeList.EtatSolde;
 import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
 import com.africa.dinthialma_backend.notification.dto.StatistiquesEnvoisResponse;
@@ -138,7 +139,9 @@ class StatistiquesEnvoisServiceImplTest {
     assertThat(r.sms().restantsAujourdhui()).isEqualTo(153);
     assertThat(r.sms().parNumeroParJour()).isEqualTo(3);
     assertThat(r.sms().enAttenteNuit()).isEqualTo(6);
+    assertThat(r.sms().soldeFournisseur().etat()).isEqualTo(EtatSolde.CONNU);
     assertThat(r.sms().soldeFournisseur().unitesRestantes()).isEqualTo(850);
+    assertThat(r.sms().soldeFournisseur().erreur()).isNull();
     assertThat(r.sms().soldeFournisseur().statut()).isEqualTo("ACTIVE");
     assertThat(r.sms().soldeFournisseur().offre()).isEqualTo("SMS_OCB");
     assertThat(r.sms().soldeFournisseur().luLe()).isEqualTo(LU);
@@ -153,7 +156,7 @@ class StatistiquesEnvoisServiceImplTest {
   }
 
   @Test
-  @DisplayName("plafond dépassé : 0 restant ; fournisseur sans solde : absent ; période choisie")
+  @DisplayName("plafond dépassé : 0 restant ; fournisseur sans solde : INCONNU ; période choisie")
   void periodeEtPlafond() throws Exception {
     LocalDate du = JOUR.minusDays(6);
     when(envois.compter(du.atStartOfDay(), JOUR.plusDays(1).atStartOfDay())).thenReturn(List.of());
@@ -164,11 +167,13 @@ class StatistiquesEnvoisServiceImplTest {
 
     assertThat(r.du()).isEqualTo(du);
     assertThat(r.sms().restantsAujourdhui()).isZero();
-    assertThat(r.sms().soldeFournisseur()).isNull();
+    assertThat(r.sms().soldeFournisseur().etat()).isEqualTo(EtatSolde.INCONNU);
+    assertThat(r.sms().soldeFournisseur().erreur()).isEqualTo("SOLDE_NON_FOURNI");
+    assertThat(r.sms().soldeFournisseur().unitesRestantes()).isNull();
   }
 
   @Test
-  @DisplayName("un seul bout donné : période d'un jour ; solde illisible : motif rendu")
+  @DisplayName("un seul bout donné : période d'un jour ; solde illisible : INCONNU + motif")
   void unSeulBout() throws Exception {
     LocalDate jour = JOUR.minusDays(3);
     when(envois.compter(any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(List.of());
@@ -179,8 +184,54 @@ class StatistiquesEnvoisServiceImplTest {
     assertThat(service.statistiques(KC, jour, null).au()).isEqualTo(jour);
     StatistiquesEnvoisResponse r = service.statistiques(KC, null, jour);
     assertThat(r.du()).isEqualTo(jour);
+    assertThat(r.sms().soldeFournisseur().etat()).isEqualTo(EtatSolde.INCONNU);
     assertThat(r.sms().soldeFournisseur().erreur()).isEqualTo("ORANGE_401");
+    assertThat(r.sms().soldeFournisseur().luLe()).isEqualTo(LU);
     assertThat(r.sms().soldeFournisseur().unitesRestantes()).isNull();
+  }
+
+  @Test
+  @DisplayName(
+      "fournisseur qui lève une exception ou rend un solde sans unités : INCONNU, jamais d'erreur")
+  void soldeEnPanne() throws Exception {
+    when(envois.compter(any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(List.of());
+    when(fournisseur.solde())
+        .thenThrow(new IllegalStateException("panne"))
+        .thenReturn(Optional.of(new FournisseurSms.Solde(null, null, null, null, null, LU)));
+
+    StatistiquesEnvoisResponse.SoldeFournisseur panne =
+        service.statistiques(KC, null, null).sms().soldeFournisseur();
+    StatistiquesEnvoisResponse.SoldeFournisseur vide =
+        service.statistiques(KC, null, null).sms().soldeFournisseur();
+
+    assertThat(panne.etat()).isEqualTo(EtatSolde.INCONNU);
+    assertThat(panne.erreur()).isEqualTo("LECTURE_IMPOSSIBLE");
+    assertThat(vide.etat()).isEqualTo(EtatSolde.INCONNU);
+    assertThat(vide.erreur()).isEqualTo("LECTURE_IMPOSSIBLE");
+  }
+
+  @Test
+  @DisplayName("réponse JSON : aucun champ de jeton, d'identifiant ni de secret")
+  void aucunSecret() throws Exception {
+    when(envois.compter(any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(List.of());
+    when(fournisseur.solde())
+        .thenReturn(
+            Optional.of(new FournisseurSms.Solde(12L, "ACTIVE", null, "SMS_OCB", null, LU)));
+
+    String json =
+        new com.fasterxml.jackson.databind.ObjectMapper()
+            .findAndRegisterModules()
+            .writeValueAsString(service.statistiques(KC, null, null))
+            .toLowerCase(java.util.Locale.ROOT);
+
+    assertThat(json)
+        .doesNotContain("token")
+        .doesNotContain("jeton")
+        .doesNotContain("secret")
+        .doesNotContain("client")
+        .doesNotContain("authorization")
+        .doesNotContain("developerid")
+        .doesNotContain("applicationid");
   }
 
   @Test

@@ -12,7 +12,7 @@ import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.TooManyRequestsException;
-import com.africa.dinthialma_backend.common.util.AdresseClient;
+import com.africa.dinthialma_backend.common.security.AdresseClient;
 import com.africa.dinthialma_backend.common.util.Empreintes;
 import java.time.Clock;
 import java.time.Duration;
@@ -33,17 +33,25 @@ public class OtpGardeServiceImpl implements OtpGardeService {
   private final OtpVerificationRepository otpRepository;
   private final PhoneChangeRequestRepository phoneChangeRepository;
   private final Clock horloge;
+  private final AdresseClient adresseClient;
+
+  /**
+   * Limite par adresse IP : désactivée par défaut tant que le proxy de production ne pose pas une
+   * adresse fiable (IN42).
+   */
+  @Value("${dinthialma.otp.limite-par-ip.active:false}")
+  private boolean limiteIpActive;
 
   /** Envois d'OTP au plus par adresse IP et par heure, tous numéros et motifs confondus. */
-  @Value("${dinthialma.otp.max-par-ip-heure:10}")
+  @Value("${dinthialma.otp.limite-par-ip.par-heure:30}")
   private int maxParIpHeure;
 
   /** Envois d'OTP au plus par adresse IP sur 24 heures glissantes. */
-  @Value("${dinthialma.otp.max-par-ip-jour:30}")
+  @Value("${dinthialma.otp.limite-par-ip.par-jour:100}")
   private int maxParIpJour;
 
   /** Clé de l'empreinte HMAC des adresses IP (jamais stockées en clair). */
-  @Value("${dinthialma.otp.cle-empreinte-ip:${app.security.token-encryption-key:}}")
+  @Value("${dinthialma.otp.limite-par-ip.cle-empreinte:${app.security.token-encryption-key:}}")
   private String cleEmpreinteIp;
 
   @Override
@@ -76,11 +84,14 @@ public class OtpGardeServiceImpl implements OtpGardeService {
   }
 
   /**
-   * Empreinte de l'adresse du demandeur ; {@code null} hors requête HTTP (aucune limite par IP
-   * alors) ou sans clé configurée.
+   * Empreinte de l'adresse du demandeur ; {@code null} (aucune limite par IP) si la limite est
+   * désactivée, hors requête HTTP, adresse inconnue ou sans clé configurée.
    */
   private String empreinteIp() {
-    String adresse = AdresseClient.courante();
+    if (!limiteIpActive) {
+      return null;
+    }
+    String adresse = adresseClient.courante();
     if (adresse == null || cleEmpreinteIp == null || cleEmpreinteIp.isBlank()) {
       return null;
     }
