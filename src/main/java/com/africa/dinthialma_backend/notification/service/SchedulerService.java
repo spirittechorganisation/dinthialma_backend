@@ -43,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SchedulerService {
 
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final CycleTontineRepository cycleRepository;
   private final CotisationRepository cotisationRepository;
   private final CycleGagnantRepository cycleGagnantRepository;
@@ -84,7 +84,7 @@ public class SchedulerService {
                 cotisation -> {
                   String phone = cotisation.getMembre().getUser().getPhone();
                   String amount = cotisation.getMontant().toPlainString() + " FCFA";
-                  whatsappService.sendContributionReminder(phone, tontine.getNom(), amount);
+                  messagerie.sendContributionReminder(phone, tontine.getNom(), amount);
                   notificationService.notify(
                       cotisation.getMembre().getUser().getId(),
                       NotificationType.RAPPEL_COTISATION,
@@ -128,7 +128,7 @@ public class SchedulerService {
         .forEach(
             cot -> {
               String amount = cot.getMontant().toPlainString() + " FCFA";
-              whatsappService.sendEvenementielleRappelAttente(
+              messagerie.sendEvenementielleRappelAttente(
                   cot.getMembre().getUser().getPhone(),
                   tontineName,
                   nomEvenement,
@@ -169,7 +169,7 @@ public class SchedulerService {
             BigDecimal totalCotise =
                 cotisationRepository.sumMontantValideByTontineAndMembre(tontine.getId(), m.getId());
             String totalStr = totalCotise.toPlainString() + " FCFA";
-            whatsappService.sendEvenementielleUrgent(
+            messagerie.sendEvenementielleUrgent(
                 m.getUser().getPhone(), tontineName, nomEvenement, joursRestants, totalStr);
             notificationService.notify(
                 m.getUser().getId(),
@@ -195,7 +195,7 @@ public class SchedulerService {
                     cotisationRepository.sumMontantValideByTontineAndMembre(
                         tontine.getId(), m.getId());
                 String totalStr = totalCotise.toPlainString() + " FCFA";
-                whatsappService.sendEvenementielleRappelPeriode(
+                messagerie.sendEvenementielleRappelPeriode(
                     m.getUser().getPhone(), tontineName, nomEvenement, joursRestants, totalStr);
                 notificationService.notify(
                     m.getUser().getId(),
@@ -322,7 +322,7 @@ public class SchedulerService {
             gagnant.getMontantRecu() != null
                 ? gagnant.getMontantRecu().toPlainString() + " FCFA"
                 : estimerMontant(cycle);
-        whatsappService.sendJackpotNotification(phone, tontineName, montant);
+        messagerie.sendJackpotNotification(phone, tontineName, montant);
         log.info(
             "Gagnant notifié – cycleId={} tontine={} phone={}",
             cycle.getId(),

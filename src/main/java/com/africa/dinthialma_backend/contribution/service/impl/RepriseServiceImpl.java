@@ -29,7 +29,7 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
@@ -80,7 +80,7 @@ public class RepriseServiceImpl implements RepriseService {
   private final AccessControl accessControl;
   private final AuditService auditService;
   private final NotificationService notificationService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final JournalCaisse journalCaisse;
   private final Clock horloge;
 
@@ -531,7 +531,7 @@ public class RepriseServiceImpl implements RepriseService {
       return;
     }
     try {
-      whatsappService.sendSoldeDepart(user.getPhone(), tontine.getNom(), montant, depuis);
+      messagerie.sendSoldeDepart(user.getPhone(), tontine.getNom(), montant, depuis);
     } catch (RuntimeException e) {
       log.warn(
           "Notif WA solde de départ non envoyée pour {} : {}",

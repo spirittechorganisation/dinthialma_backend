@@ -32,8 +32,8 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.SchedulerService;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.calcul.Versement;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
@@ -109,7 +109,7 @@ public class CycleServiceImpl implements CycleService {
   private final UserRoleAssignmentRepository roleAssignmentRepository;
   private final AuditService auditService;
   private final SchedulerService schedulerService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final NotificationService notificationService;
   private final DistributionEvenementielleRepository distributionRepository;
   private final PrioriteJackpotService prioriteService;
@@ -1079,7 +1079,7 @@ public class CycleServiceImpl implements CycleService {
         continue;
       }
       try {
-        whatsappService.sendDistributionFinale(
+        messagerie.sendDistributionFinale(
             dist.getPhone(),
             tontine.getNom(),
             dist.getMontantVerse().toPlainString(),
@@ -1097,7 +1097,7 @@ public class CycleServiceImpl implements CycleService {
           distribution.stream()
               .map(MembreDistributionInfo::getMontantCotise)
               .reduce(BigDecimal.ZERO, BigDecimal::add);
-      whatsappService.sendDistributionFinaleAdmin(
+      messagerie.sendDistributionFinaleAdmin(
           tontine.getCreePar().getPhone(),
           tontine.getNom(),
           cagnotteTotal.toPlainString(),
@@ -1158,7 +1158,7 @@ public class CycleServiceImpl implements CycleService {
               .map(m -> m.getUser().getFirstName() + " " + m.getUser().getLastName())
               .reduce((a, b) -> a + ", " + b)
               .orElse("");
-      whatsappService.sendJackpotManuelAdmin(
+      messagerie.sendJackpotManuelAdmin(
           tontine.getCreePar().getPhone(), noms, cycle.getNumeroCycle(), tontine.getNom());
     } catch (Exception e) {
       log.warn("Notif WA admin (jackpot manuel) non envoyée : {}", e.getMessage());

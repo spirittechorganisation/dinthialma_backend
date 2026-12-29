@@ -27,7 +27,7 @@ import com.africa.dinthialma_backend.member.repository.TontineMembreSpecificatio
 import com.africa.dinthialma_backend.member.service.interfaces.MembreService;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.entity.Tontine;
@@ -61,7 +61,7 @@ public class MembreServiceImpl implements MembreService {
   private final UserRoleAssignmentRepository roleAssignmentRepository;
   private final KeycloakAuthService keycloakAuthService;
   private final AuditService auditService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final NotificationService notificationService;
 
   // ─── Ajout d'un membre ───────────────────────────────────────────────────
@@ -366,7 +366,7 @@ public class MembreServiceImpl implements MembreService {
         "Compte pré-inscrit créé – phone={} userId={}", PhoneUtils.masquer(phone), saved.getId());
 
     try {
-      whatsappService.sendTontineInvite(phone, tontine.getNom());
+      messagerie.sendTontineInvite(phone, tontine.getNom());
     } catch (Exception e) {
       log.warn("SMS invitation non envoyé pour {} : {}", PhoneUtils.masquer(phone), e.getMessage());
     }

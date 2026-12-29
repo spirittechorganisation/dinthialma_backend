@@ -45,7 +45,7 @@
 | B28 | Prêts sur la cagnotte (tontines événementielles) | Fiche, Demande de prêt, À valider, Distribution | P1 |
 | B29 | Caisses de la tontine (commune, amendes, frais de prêt) et mouvements | Fiche (rubrique Caisse), Réglages | P1 (socle de B27/B28) — lot 1 caisse COMMUNE **fait** (V054, 2026-12-23) ; lots AMENDES et FRAIS_PRET **gelés** |
 | B30 | Commission du gestionnaire enregistrée dans la création | Créer une tontine | P1 |
-| B31 | Canaux de notification : in-app, push, WhatsApp (+ SMS pour les jackpots) | Toutes les alertes | P1 — **gelée** (2026-12-19, FR10 gelé ; attente de l'API LAfricaMobile) |
+| B31 | Canaux de notification : in-app, push, WhatsApp (+ SMS pour les jackpots) | Toutes les alertes | P1 — **gelée** (2026-12-19, FR10 gelé) ; volet SMS fait le 2026-12-29 (API SMS d'Orange, aiguillage par type, §7.12) ; push et préférences restent gelés |
 | B32 | Rythme du jackpot distinct du rythme de cotisation (N cotisations par tour, rotatives) | Créer, Modifier, Réglages, Fiche, Tours, Payer, Encaisser, À valider, Invitation, Accueil, Mes jackpots | P1 (après B26) |
 | B33 | Cotisation séparée de la remise : retards régularisables, options de remise du jackpot, clôture de la tontine | Tours, Remise du jackpot, Payer, Encaisser, À valider, Réglages, Fiche | P1 (avec B32) |
 | B34 | Tontine groupée : achat groupé d'un produit unique, remis à la fin (sans commission) | Créer, Fiche, Membres, Payer, Encaisser, À valider, Mon espace | P1 (après B33) |
@@ -1221,3 +1221,129 @@ Branche `fix/b59-r11-r12`, partie de `develop` (indépendante de `fix/b59-r5-r7-
 - **À faire avant de déployer** : vérifier dans le `.env` de production que `TOKEN_ENCRYPTION_KEY` est définie (32 caractères au moins, différente de la clé de développement) et que `BOOTSTRAP_ENABLED` vaut `false` (ou le mot de passe est fort). Si la clé change, les sessions enregistrées ne se déchiffrent plus : chaque appareil de confiance (B53) devra se reconnecter une fois.
 - Tests : ajouts dans `NotificationServiceImplTest` (aucun test existant modifié), `GardeSecretsProductionTest` (règles + démarrage réel d'un contexte avec le profil `docker`) ; IT `NotificationTransactionIT`.
 - B59 est terminé (R1 à R12).
+
+### 7.12 Notifications : bascule sur l'API SMS d'Orange Sénégal (P0, fait le 2026-12-29)
+
+Le numéro OpenWA est banni : plus aucun OTP ne partait (inscription, mot de passe oublié, PIN oublié,
+changement de numéro). Fiabilité P0, hors gel. Référence : developer.orange.com, « SMS Senegal » (la
+documentation technique est commune aux pays : « SMS Africa and Middle East », Getting started).
+
+- **Fournisseur interchangeable** (`FournisseurSms`, `sms.fournisseur` / `SMS_FOURNISSEUR`) : `ORANGE`, `LAM`
+  (code LAfricaMobile conservé), `SIMULE` (défaut hors production : contenu dans les journaux, numéro masqué,
+  code OTP visible seulement avec l'option de développement `dinthialma.otp.afficher-dans-logs`, refusée en
+  production). Envoi après commit (R5), journal des envois (R6), délais `ClientsHttp` (R2), jamais d'exception
+  vers le métier : inchangés.
+- **Adaptateur Orange** : jeton OAuth2 `POST /oauth/v3/token` (`Authorization: Basic …`, `grant_type=client_credentials`),
+  gardé jusqu'à une minute avant `expires_in` (une heure), un seul renouvellement à la fois ; envoi
+  `POST /smsmessaging/v1/outbound/tel%3A%2B2210000/requests`, destinataire `tel:+221…`, expéditeur `tel:+2210000`
+  (numéro du pays d'après la documentation, `ORANGE_SMS_NUMERO_EXPEDITEUR`), `senderName` seulement si
+  `ORANGE_SMS_NOM_EXPEDITEUR` est renseigné. Erreurs : motif court au journal (`ORANGE_401`, `ORANGE_403_ACCES_REFUSE`,
+  `SOLDE_EPUISE`, `CONTRAT_EXPIRE`, `ORANGE_TROP_DE_REQUETES`, `DELAI_DEPASSE`, `ORANGE_INJOIGNABLE`,
+  `JETON_ORANGE_REFUSE`…), statut `ECHEC`, aucune nouvelle tentative ; solde, contrat, identifiants ou accès →
+  journal `ALERTE SMS` de niveau ERROR. Jamais le secret, le jeton, le texte ni le numéro en clair.
+  - *Non documenté par Orange* : les codes d'erreur du solde épuisé et du contrat expiré ; ils sont reconnus au
+    texte de la réponse (« balance », « not enough », « bundle », « expired contract »…). À vérifier au premier
+    incident réel (journal `ORANGE_403` sans alerte = texte non reconnu).
+- **Aiguillage par type de message** (`AiguillageMessages`, `NOTIFICATIONS_SMS`, `NOTIFICATIONS_WHATSAPP`, pris en
+  compte au redémarrage du conteneur, sans nouvelle image) ; la notification dans l'application est toujours créée :
+
+  | Type | Événement | Canal par défaut |
+  |---|---|---|
+  | `OTP` | inscription, mot de passe oublié, PIN oublié, changement de numéro | SMS |
+  | `JACKPOT` | gagnant d'un tour (jackpot remis) | SMS |
+  | `RETRAIT_ACCEPTE`, `RETRAIT_REFUSE` | demande de retrait acceptée / refusée | SMS |
+  | `RAPPEL_ECHEANCE` | veille 18h00, N h avant l'échéance | SMS |
+  | `RETRAIT_REMIS`, `DISTRIBUTION_FINALE`, `INVITATION_TONTINE` | modèle SMS prêt, non envoyé | AUCUN |
+  | `COTISATION`, `RAPPEL_COTISATION` (8h), `RAPPEL_EVENEMENTIEL`, `JACKPOT_MANUEL_ADMIN`, `DISTRIBUTION_FINALE_ADMIN`, `RETRAIT_DEMANDE`, `SOLDE_DEPART` | pas de modèle SMS (WhatsApp possible) | AUCUN |
+
+  WhatsApp : vide par défaut (code conservé) ; `OPENWA_CATEGORIES` reste un second filtre.
+- **Textes SMS** (`TextesSms`) : « Dinthialma : » en tête, jamais « Orange », 160 caractères au plus, alphabet
+  GSM-7 de base seulement (`Gsm7` : « ’ » → « ' », « … » → « ... », accents hors table retirés, émojis
+  supprimés) ; nom de tontine (150 caractères) ou motif tronqué par « ... ». Valeurs les plus longues testées
+  (`TextesSmsTest`).
+
+  | Type | Texte (exemple) |
+  |---|---|
+  | `OTP` | Dinthialma : votre code est 123456. Valable 10 min. Ne le communiquez à personne. |
+  | `JACKPOT` | Dinthialma : félicitations ! Le jackpot de la tontine Hebdo vous revient : 45 000 F. Votre gestionnaire vous le remet. |
+  | `RETRAIT_ACCEPTE` | Dinthialma : votre demande de retrait de 15 000 F sur Tabaski est acceptée. Votre gestionnaire vous remettra l'argent. |
+  | `RETRAIT_REFUSE` | Dinthialma : votre demande de retrait de 15 000 F sur Tabaski est refusée. Motif : Solde à vérifier |
+  | `RAPPEL_ECHEANCE` (veille) | Dinthialma : votre cotisation de 5 000 F pour Hebdo est attendue demain avant 20h00. |
+  | `RAPPEL_ECHEANCE` (N h avant) | Dinthialma : plus que 3 h ! Votre cotisation de 5 000 F pour Hebdo est attendue avant 20h00. |
+  | `RETRAIT_REMIS` | Dinthialma : retrait de 10 000 F remis sur votre épargne Tabaski. Solde restant : 2 500 F. |
+  | `DISTRIBUTION_FINALE` | Dinthialma : la tontine Tabaski est terminée. Vous recevez 98 000 F (votre mise totale : 100 000 F). |
+  | `INVITATION_TONTINE` | Dinthialma : vous avez été ajouté(e) à la tontine Hebdo. Inscrivez-vous avec ce numéro sur https://www.dinthialma.com pour suivre vos cotisations. |
+
+- **Garde-fous** (`SmsService`), journal `BLOQUE` ou `DIFFERE` avec le motif :
+  - numéros sénégalais seulement (`221` + 9 chiffres), sinon `NUMERO_HORS_SENEGAL` ;
+  - **22 h – 6 h** (Dakar, conditions d'Orange 4.9) : OTP envoyés (demandés par le destinataire) ; les autres
+    mis en file (`sms_differes`) et envoyés à 6 h (`SmsDifferesService`, toutes les 5 min). Décision par type :
+    jackpot, retraits acceptés / refusés (et les types facultatifs) restent vrais au matin → **différés** ;
+    rappel d'échéance → **attend** 6 h s'il reste avant l'échéance, sinon **abandonné** (un rappel après
+    l'échéance n'a plus de sens ; le gestionnaire reçoit `COTISATIONS_MANQUANTES`) ;
+  - **3 SMS par numéro et par jour** (Dakar, conditions 4.9), dont 1 gardé pour un OTP : un SMS non urgent ne
+    part que si le numéro en a reçu moins de 2 ce jour-là ; au-delà, `QUOTA_PAR_NUMERO`, l'application seule ;
+  - **plafond quotidien global** `SMS_PLAFOND_QUOTIDIEN` (200 par défaut) : au-delà, `PLAFOND_QUOTIDIEN` et une
+    alerte ERROR par jour ;
+  - compteurs `sms_quotas` (V055) : réservation atomique avant l'envoi (plusieurs instances), empreinte SHA-256
+    du numéro, place rendue si l'envoi échoue, purge chaque nuit.
+- **Anti-pompage** (complété le 2026-12-29) : avant tout SMS d'OTP, `OtpGardeService` applique 3 envois par
+  numéro et par heure (SE07), puis **par adresse IP, tous numéros et motifs** (inscription, mot de passe et PIN
+  oubliés, changement de numéro) : **10 par heure et 30 par 24 h glissantes** (`OTP_MAX_PAR_IP_HEURE`,
+  `OTP_MAX_PAR_IP_JOUR`) ; au-delà 429 `OTP_RATE_LIMITED` avec `data.retryAfterSeconds` (même code que la limite
+  par numéro, message « depuis cette connexion »). L'adresse n'est jamais stockée : empreinte HMAC-SHA-256
+  (`envois_otp.ip_empreinte`, V056). Puis 3 SMS par numéro et par jour et le plafond global.
+  - **Limites** : un attaquant disposant de nombreuses adresses (réseau de machines, proxys) reste borné par le
+    plafond quotidien ; un captcha sur l'inscription reste à décider. À l'inverse, plusieurs abonnés mobiles
+    partagent souvent une même adresse publique (CGNAT des opérateurs) : 10 / heure est une valeur prudente, à
+    relever si des refus légitimes apparaissent (journal `limite par adresse IP atteinte`).
+  - **Adresse réelle** : lue derrière le proxy (`forward-headers-strategy: framework`, premier `X-Forwarded-For`).
+    Traefik (compose `prod`) remplace l'en-tête envoyé par un client non approuvé. Avec nginx (compose `vps`, son
+    `nginx.conf` n'est pas dans le dépôt), il faut `proxy_set_header X-Forwarded-For $remote_addr;` et **non**
+    `$proxy_add_x_forwarded_for` (qui garde la valeur fournie par le client : limite contournable).
+- **Console des envois** : `GET /v1/admin/envois/statistiques?du=&au=` (SUPER_ADMIN, défaut aujourd'hui) :
+  - par canal (SMS, WHATSAPP) : total, envoyés, échecs, bloqués, différés, simulés, ignorés, puis par statut,
+    famille et type de message ;
+  - SMS du jour : fournisseur, plafond, SMS comptés et **restants avant le plafond**, limite par numéro, SMS en
+    attente de 6 h ;
+  - **solde Orange** : SMS restants (`availableUnits` des contrats du Sénégal additionnés), statut ACTIVE / EXPIRED,
+    expiration la plus proche, offre ; lu au plus toutes les 5 minutes, `erreur` (ex. `ORANGE_401`) si illisible ;
+    absent avec LAfricaMobile ou le mode simulé ;
+  - aiguillage en vigueur (types par canal).
+- **Consentement** : le backend n'enregistre aucune acceptation des conditions d'utilisation (ni champ à
+  l'inscription, ni date) ; impossible de vérifier ici que les CGU affichées par le front couvrent les SMS — à
+  vérifier côté front / juridique (Orange 4.4 : le client garantit le consentement préalable des destinataires).
+  Membre ajouté par un gestionnaire (`PRE_ENROLLED`) : **aucun accord recueilli** aujourd'hui ; son numéro est
+  saisi par le gestionnaire. Proposition : (1) enregistrer la date d'acceptation des CGU à l'inscription
+  (`users.cgu_acceptees_le`) ; (2) préférence `smsNonEssentiels` dans `/v1/me/preferences` (vrai par défaut pour un
+  inscrit qui a accepté les CGU, faux pour un `PRE_ENROLLED` tant qu'il ne s'est pas inscrit) ; les OTP partent
+  toujours ; (3) le gestionnaire déclare, à l'ajout d'un membre, avoir son accord (case à cocher, auditée).
+- **À trancher** : `RETRAIT_REMIS` et `DISTRIBUTION_FINALE` (argent remis, proches du « jackpot remis ») et
+  `INVITATION_TONTINE` (sans elle, un pré-inscrit n'apprend son ajout que par le gestionnaire) sont prêts en SMS mais
+  non envoyés (`NOTIFICATIONS_SMS` pour les activer) ; une demande d'OTP refusée par le quota quotidien répond
+  200 sans SMS (pas de 429 : il faudrait que `OtpGardeService` compte aussi par jour) ; la limite Orange « 3 SMS par
+  jour » n'est pas explicitement « par numéro » dans les conditions (lue ainsi ici).
+- **Tests** : `FournisseursSmsTest` (faux serveur HTTP : jeton, renouvellement, un seul renouvellement concurrent,
+  401, 403, solde, contrat, 429, nom refusé, délai, LAM, simulé, configuration, garde de production),
+  `SmsServiceTest` (numéro, heures calmes, file de nuit, 3 par numéro avec OTP prioritaire, plafond, alertes,
+  après commit), `MessagerieServiceTest` (aiguillage, configuration refusée), `TextesSmsTest` (textes, valeurs
+  maximales, GSM-7), `RappelsEcheanceServiceTest` (rappel SMS, heures calmes) ; IT `EnvoisMessagesIT` (OTP en SMS,
+  quotas en base, file de nuit). Aucun appel réel à Orange.
+
+#### Mise en production
+
+1. **Variables sur le VPS** (valeurs dans Bitwarden), dans le `.env` de production : `ORANGE_SMS_CLIENT_ID` et
+   `ORANGE_SMS_CLIENT_SECRET` (ou `ORANGE_SMS_EN_TETE_AUTORISATION`), facultatif `ORANGE_SMS_NOM_EXPEDITEUR`
+   (seulement s'il a été validé par Orange), `SMS_PLAFOND_QUOTIDIEN` si 200 ne convient pas. Ne pas définir
+   `ORANGE_SMS_NUMERO_EXPEDITEUR` (défaut `2210000`).
+2. **Fournisseur** : `SMS_FOURNISSEUR=ORANGE` (valeur par défaut de `docker-compose.prod.yml` /
+   `docker-compose.vps.yml` ; le vérifier dans le `.env`). Au démarrage, le journal affiche
+   « Fournisseur SMS : ORANGE » et l'aiguillage ; « aucun SMS ne partira » signale des identifiants absents.
+3. **Solde** : `GET /v1/admin/envois/statistiques` → `sms.soldeFournisseur` (SMS restants, statut, expiration) ; ou
+   sur developer.orange.com (application → SMS Senegal).
+4. **Premier test réel** : demander un OTP (« mot de passe oublié » sur un compte de test) vers un numéro
+   **Orange**, puis **Free** et **Expresso** ; vérifier la réception, le texte, et dans la console
+   `GET /v1/admin/envois?canal=SMS` une ligne `ENVOYE` par essai. En journée (6 h – 22 h) pour tester aussi un SMS
+   non urgent (retrait accepté).
+5. Surveiller les journaux `ALERTE SMS` (Dozzle / Grafana) : solde épuisé, contrat expiré, identifiants refusés,
+   plafond atteint.

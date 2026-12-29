@@ -42,7 +42,7 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.paiement.dto.RemiseParMoyen;
@@ -97,7 +97,7 @@ class RetraitEpargneServiceImplTest {
   @Mock private AccessControl accessControl;
   @Mock private AuditService auditService;
   @Mock private NotificationService notificationService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private RepriseService repriseService;
   @Mock private FraisPaiementService fraisPaiementService;
 
@@ -233,7 +233,7 @@ class RetraitEpargneServiceImplTest {
       assertThat(r.getMembreId()).isEqualTo(membreAwa.getId());
       assertThat(membreAwa.getSoldeLe()).isNull();
       verify(auditService).logCreate(eq(gestionnaire), eq("retraits_epargne"), any());
-      verifyNoInteractions(notificationService, whatsappService);
+      verifyNoInteractions(notificationService, messagerie);
     }
 
     @Test
@@ -255,7 +255,7 @@ class RetraitEpargneServiceImplTest {
               anyString(),
               eq(tontine.getId()),
               eq(NotificationLiens.membre(membreAwa.getId())));
-      verify(whatsappService).sendRetraitRemis(awa.getPhone(), tontine.getNom(), "10000", "30000");
+      verify(messagerie).sendRetraitRemis(awa.getPhone(), tontine.getNom(), "10000", "30000");
     }
 
     @Test
@@ -713,7 +713,7 @@ class RetraitEpargneServiceImplTest {
               contains("demande un retrait de 10000 FCFA"),
               eq(tontine.getId()),
               any());
-      verify(whatsappService)
+      verify(messagerie)
           .sendRetraitDemande(gestionnaire.getPhone(), "Awa Test", tontine.getNom(), "10000");
       verify(repriseService, never()).figerSiOuverte(any(), any());
     }
@@ -729,7 +729,7 @@ class RetraitEpargneServiceImplTest {
           service.demander(awa.getKeycloakId(), tontine.getId(), demande(NatureRetrait.TOTAL, "1"));
 
       assertThat(r.getMontant()).isEqualByComparingTo("46000");
-      verify(whatsappService, never()).sendRetraitDemande(any(), any(), any(), any());
+      verify(messagerie, never()).sendRetraitDemande(any(), any(), any(), any());
     }
 
     @Test
@@ -799,7 +799,7 @@ class RetraitEpargneServiceImplTest {
               anyString(),
               eq(tontine.getId()),
               any());
-      verify(whatsappService).sendRetraitAccepte(awa.getPhone(), tontine.getNom(), "10000");
+      verify(messagerie).sendRetraitAccepte(awa.getPhone(), tontine.getNom(), "10000");
       code(() -> service.accepter(kc, tontine.getId(), d.getId()), ErrorCode.RETRAIT_NOT_PENDING);
       assertThatThrownBy(() -> service.accepter(awa.getKeycloakId(), tontine.getId(), d.getId()))
           .isInstanceOf(ForbiddenException.class);
@@ -823,7 +823,7 @@ class RetraitEpargneServiceImplTest {
       verify(repriseService).figerSiOuverte(gestionnaire, tontine);
       verify(auditService)
           .log(gestionnaire, "retraits_epargne", d.getId(), "statut", "ACCEPTE", "REMIS");
-      verify(whatsappService).sendRetraitRemis(awa.getPhone(), tontine.getNom(), "10000", "36000");
+      verify(messagerie).sendRetraitRemis(awa.getPhone(), tontine.getNom(), "10000", "36000");
       code(
           () -> service.remettreDemande(kc, tontine.getId(), d.getId(), remise()),
           ErrorCode.RETRAIT_NOT_PENDING);
@@ -849,7 +849,7 @@ class RetraitEpargneServiceImplTest {
     void refuser() throws Exception {
       RetraitEpargne d = retrait(membreAwa, NatureRetrait.PARTIEL, StatutRetrait.DEMANDE);
       doThrow(new IllegalStateException("WA indisponible"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendRetraitRefuse(any(), any(), any(), any());
 
       RetraitEpargneResponse r =

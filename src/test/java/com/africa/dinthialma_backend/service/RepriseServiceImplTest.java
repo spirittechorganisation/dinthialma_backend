@@ -37,7 +37,7 @@ import com.africa.dinthialma_backend.contribution.service.impl.RepriseServiceImp
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
@@ -89,7 +89,7 @@ class RepriseServiceImplTest {
   @Mock private AccessControl accessControl;
   @Mock private AuditService auditService;
   @Mock private NotificationService notificationService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
 
   @Spy private Clock horloge = Clock.fixed(MAINTENANT.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
 
@@ -378,7 +378,7 @@ class RepriseServiceImplTest {
           requete(CAHIER, solde(membreAwa, "42000", null), solde(membreBinta, "36000", null)));
       membreBinta.getUser().setPhone(null);
       doThrow(new IllegalStateException("WA indisponible"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendSoldeDepart(anyString(), anyString(), anyString(), anyString());
 
       RepriseResponse r = service.figer(kc, tontine.getId());
@@ -393,8 +393,7 @@ class RepriseServiceImplTest {
               contains("depuis le 01/11/2026"),
               eq(tontine.getId()),
               any());
-      verify(whatsappService)
-          .sendSoldeDepart(awa.getPhone(), tontine.getNom(), "42000", "01/11/2026");
+      verify(messagerie).sendSoldeDepart(awa.getPhone(), tontine.getNom(), "42000", "01/11/2026");
       verify(auditService)
           .log(
               gestionnaire,
@@ -722,8 +721,8 @@ class RepriseServiceImplTest {
               anyString(),
               eq(tontine.getId()),
               any());
-      verify(whatsappService).sendSoldeDepart(AWA, tontine.getNom(), "2000", "02/11/2026");
-      verify(whatsappService).sendSoldeDepart(BINTA, tontine.getNom(), "2000", "02/11/2026");
+      verify(messagerie).sendSoldeDepart(AWA, tontine.getNom(), "2000", "02/11/2026");
+      verify(messagerie).sendSoldeDepart(BINTA, tontine.getNom(), "2000", "02/11/2026");
     }
   }
 

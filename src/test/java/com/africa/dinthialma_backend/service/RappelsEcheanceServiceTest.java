@@ -19,14 +19,15 @@ import com.africa.dinthialma_backend.contribution.repository.CotisationRepositor
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
+import com.africa.dinthialma_backend.notification.codeList.CanalNotification;
 import com.africa.dinthialma_backend.notification.codeList.CanalRappel;
-import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.NatureRappel;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
+import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
 import com.africa.dinthialma_backend.notification.service.JournalRappels;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.RappelsEcheanceService;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.calendrier.CalendrierTours;
@@ -59,7 +60,7 @@ class RappelsEcheanceServiceTest {
   @Mock private TontineMembreRepository membreRepository;
   @Mock private CotisationRepository cotisationRepository;
   @Mock private NotificationService notificationService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private JournalRappels journal;
   @InjectMocks private RappelsEcheanceService service;
 
@@ -77,7 +78,12 @@ class RappelsEcheanceServiceTest {
 
   @BeforeEach
   void setUp() {
-    lenient().when(whatsappService.estActive(CategorieWhatsapp.RAPPEL)).thenReturn(true);
+    lenient()
+        .when(messagerie.canal(TypeMessage.RAPPEL_ECHEANCE))
+        .thenReturn(CanalNotification.WHATSAPP);
+    lenient()
+        .when(messagerie.plageOuverte(eq(TypeMessage.RAPPEL_ECHEANCE), any()))
+        .thenAnswer(i -> RappelsEcheanceService.whatsappAutorise(i.getArgument(1)));
     gestionnaire = Fixtures.user("Gestionnaire");
     tontine = Fixtures.tontine(gestionnaire);
     tontine.setNom("Hebdo");
@@ -137,8 +143,8 @@ class RappelsEcheanceServiceTest {
     verifierRappels(2, "5 000 F pour Hebdo est attendue demain avant 20h00");
     verify(notificationService, never())
         .notify(eq(payeur.getUser().getId()), any(), any(), any(), any(), any());
-    verify(whatsappService).sendRappelEcheance(eq(refuse.getUser().getPhone()), anyString());
-    verify(whatsappService).sendRappelEcheance(eq(absent.getUser().getPhone()), anyString());
+    verify(messagerie).sendRappelEcheance(eq(refuse.getUser().getPhone()), anyString(), any());
+    verify(messagerie).sendRappelEcheance(eq(absent.getUser().getPhone()), anyString(), any());
     verify(journal)
         .reserver(
             echeance.getId(), absent.getUser().getId(), NatureRappel.VEILLE, CanalRappel.IN_APP);
@@ -163,18 +169,18 @@ class RappelsEcheanceServiceTest {
   void heuresCalmes() {
     service.traiter(ECHEANCE.minusDays(1).withHour(21).withMinute(30));
     verifierRappels(2, "demain");
-    verify(whatsappService, never()).sendRappelEcheance(anyString(), anyString());
+    verify(messagerie, never()).sendRappelEcheance(anyString(), anyString(), any());
     verify(journal, never()).reserver(any(), any(), any(), eq(CanalRappel.WHATSAPP));
   }
 
   @Test
   @DisplayName(
-      "rappels WhatsApp désactivés (OPENWA_CATEGORIES) : in-app seulement, rien de réservé")
+      "canal externe fermé (famille désactivée, aucun canal) : in-app seulement, rien de réservé")
   void whatsappDesactive() {
-    when(whatsappService.estActive(CategorieWhatsapp.RAPPEL)).thenReturn(false);
+    when(messagerie.plageOuverte(eq(TypeMessage.RAPPEL_ECHEANCE), any())).thenReturn(false);
     service.traiter(ECHEANCE.minusHours(3));
     verifierRappels(2, "Plus que 3 h");
-    verify(whatsappService, never()).sendRappelEcheance(anyString(), anyString());
+    verify(messagerie, never()).sendRappelEcheance(anyString(), anyString(), any());
     verify(journal, never()).reserver(any(), any(), any(), eq(CanalRappel.WHATSAPP));
   }
 
@@ -184,7 +190,7 @@ class RappelsEcheanceServiceTest {
     when(journal.reserver(any(), any(), any(), any())).thenReturn(false);
     service.traiter(ECHEANCE.minusHours(1));
     verify(notificationService, never()).notify(any(), any(), any(), any(), any(), any());
-    verify(whatsappService, never()).sendRappelEcheance(anyString(), anyString());
+    verify(messagerie, never()).sendRappelEcheance(anyString(), anyString(), any());
   }
 
   @Test
@@ -206,7 +212,7 @@ class RappelsEcheanceServiceTest {
             any());
     verify(notificationService, never())
         .notify(any(), eq(NotificationType.RAPPEL_COTISATION), any(), any(), any(), any());
-    verify(whatsappService, never()).sendRappelEcheance(anyString(), anyString());
+    verify(messagerie, never()).sendRappelEcheance(anyString(), anyString(), any());
 
     // au-delà de 24 h : plus rien
     clearInvocations(notificationService, journal);
@@ -288,7 +294,7 @@ class RappelsEcheanceServiceTest {
   void sansTelephoneNiGestionnaire() {
     absent.getUser().setPhone(null);
     service.traiter(ECHEANCE.minusHours(2));
-    verify(whatsappService, times(1)).sendRappelEcheance(anyString(), anyString());
+    verify(messagerie, times(1)).sendRappelEcheance(anyString(), anyString(), any());
 
     tontine.setCreePar(null);
     service.traiter(ECHEANCE.plusHours(2));
@@ -390,9 +396,9 @@ class RappelsEcheanceServiceTest {
   @DisplayName(
       "B59, R7 : l'issue de chaque WhatsApp va au journal (échec : retenté au passage suivant)")
   void issueWhatsapp() {
-    when(whatsappService.sendRappelEcheance(eq(refuse.getUser().getPhone()), anyString()))
+    when(messagerie.sendRappelEcheance(eq(refuse.getUser().getPhone()), anyString(), any()))
         .thenReturn(StatutEnvoi.ECHEC);
-    when(whatsappService.sendRappelEcheance(eq(absent.getUser().getPhone()), anyString()))
+    when(messagerie.sendRappelEcheance(eq(absent.getUser().getPhone()), anyString(), any()))
         .thenReturn(StatutEnvoi.ENVOYE);
 
     service.traiter(ECHEANCE.minusDays(1).withHour(18));
@@ -411,5 +417,55 @@ class RappelsEcheanceServiceTest {
             NatureRappel.VEILLE,
             CanalRappel.WHATSAPP,
             true);
+  }
+
+  @Test
+  @DisplayName(
+      "rappel en SMS : texte GSM-7 « Dinthialma : … », réservation sur le canal SMS, issue au"
+          + " journal")
+  void rappelSms() {
+    when(messagerie.canal(TypeMessage.RAPPEL_ECHEANCE)).thenReturn(CanalNotification.SMS);
+    when(messagerie.plageOuverte(eq(TypeMessage.RAPPEL_ECHEANCE), any())).thenReturn(true);
+    when(messagerie.sendRappelEcheance(anyString(), anyString(), anyString()))
+        .thenReturn(StatutEnvoi.ENVOYE);
+
+    service.traiter(ECHEANCE.minusDays(1).withHour(18));
+
+    verify(messagerie)
+        .sendRappelEcheance(
+            eq(absent.getUser().getPhone()),
+            argThat(m -> m.startsWith("Rappel : ")),
+            eq(
+                "Dinthialma : votre cotisation de 5 000 F pour Hebdo est attendue demain avant"
+                    + " 20h00."));
+    verify(journal)
+        .reserver(echeance.getId(), absent.getUser().getId(), NatureRappel.VEILLE, CanalRappel.SMS);
+    verify(journal)
+        .terminer(
+            echeance.getId(), absent.getUser().getId(), NatureRappel.VEILLE, CanalRappel.SMS, true);
+
+    service.traiter(ECHEANCE.minusHours(3));
+    verify(messagerie, times(2))
+        .sendRappelEcheance(
+            anyString(),
+            anyString(),
+            eq(
+                "Dinthialma : plus que 3 h ! Votre cotisation de 5 000 F pour Hebdo est attendue"
+                    + " avant 20h00."));
+  }
+
+  @Test
+  @DisplayName(
+      "SMS pendant les heures calmes : in-app tout de suite, SMS ni réservé ni envoyé (il part au"
+          + " premier passage après 6 h si l'échéance n'est pas passée)")
+  void rappelSmsHeuresCalmes() {
+    when(messagerie.canal(TypeMessage.RAPPEL_ECHEANCE)).thenReturn(CanalNotification.SMS);
+    when(messagerie.plageOuverte(eq(TypeMessage.RAPPEL_ECHEANCE), any())).thenReturn(false);
+
+    service.traiter(ECHEANCE.minusHours(3));
+
+    verifierRappels(2, "Plus que 3 h");
+    verify(messagerie, never()).sendRappelEcheance(any(), any(), any());
+    verify(journal, never()).reserver(any(), any(), any(), eq(CanalRappel.SMS));
   }
 }

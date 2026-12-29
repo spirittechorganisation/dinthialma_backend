@@ -10,6 +10,10 @@ keycloak:
 dinthialma:
   app:
     url: https://test.dinthialma.local
+  # Toute la suite d'intégration demande ses OTP depuis 127.0.0.1
+  otp:
+    max-par-ip-heure: 100000
+    max-par-ip-jour: 100000
   version-minimale-app: 2.0.0
   version-recommandee-app: 2.1.0
   bootstrap:
@@ -19,9 +23,15 @@ dinthialma:
     email: superadmin@test.local
 
 # Aucun message réel : SMS et WhatsApp simulés (contenu dans les logs)
-lam:
-  sms:
-    mock: true
+sms:
+  fournisseur: SIMULE
+  # Garde-fous larges : la suite d'intégration envoie beaucoup d'OTP aux mêmes numéros
+  plafond-quotidien: 1000000
+  par-numero-par-jour: 100000
+  # Pas d'heures calmes : résultats identiques à toute heure de la journée
+  heures-calmes:
+    debut: "23:59:59"
+    fin: "00:00"
 openwa:
   api-url: http://localhost:1
   mock: true

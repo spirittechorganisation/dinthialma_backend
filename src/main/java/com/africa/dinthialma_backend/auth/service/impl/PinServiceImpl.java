@@ -27,7 +27,7 @@ import com.africa.dinthialma_backend.common.exception.TooManyRequestsException;
 import com.africa.dinthialma_backend.common.exception.UnAuthorizedException;
 import com.africa.dinthialma_backend.common.util.OtpUtils;
 import com.africa.dinthialma_backend.common.util.PhoneUtils;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -58,7 +58,7 @@ public class PinServiceImpl implements PinService {
   private final OtpVerificationRepository otpVerificationRepository;
   private final UserSessionService userSessionService;
   private final KeycloakAuthService keycloakAuthService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final OtpGardeService otpGarde;
   private final UserRoleAssignmentRepository roleAssignmentRepository;
   private final UserMapper userMapper;
@@ -310,7 +310,7 @@ public class PinServiceImpl implements PinService {
             .build();
 
     otpVerificationRepository.save(otp);
-    whatsappService.sendOtp(phone, code);
+    messagerie.sendOtp(phone, code);
     log.info("OTP reset PIN envoyé au numéro : {}", PhoneUtils.masquer(phone));
   }
 

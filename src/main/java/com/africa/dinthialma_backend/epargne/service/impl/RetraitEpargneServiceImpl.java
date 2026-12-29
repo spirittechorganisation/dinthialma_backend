@@ -35,7 +35,7 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.calcul.Versement;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
@@ -94,7 +94,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
   private final AccessControl accessControl;
   private final AuditService auditService;
   private final NotificationService notificationService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final RepriseService repriseService;
   private final FraisPaiementService fraisPaiementService;
   private final JournalCaisse journalCaisse;
@@ -360,7 +360,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
         NotificationLiens.membre(retrait.getMembre().getId()));
     whatsapp(
         membre.getPhone(),
-        phone -> whatsappService.sendRetraitAccepte(phone, tontine.getNom(), montant));
+        phone -> messagerie.sendRetraitAccepte(phone, tontine.getNom(), montant));
     return reponse(retrait);
   }
 
@@ -428,7 +428,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
         NotificationLiens.membre(retrait.getMembre().getId()));
     whatsapp(
         membre.getPhone(),
-        phone -> whatsappService.sendRetraitRefuse(phone, tontine.getNom(), montant, motif));
+        phone -> messagerie.sendRetraitRefuse(phone, tontine.getNom(), montant, motif));
     return reponse(retrait);
   }
 
@@ -463,7 +463,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
         NotificationLiens.membre(membre.getId()));
     whatsapp(
         gestionnaire.getPhone(),
-        phone -> whatsappService.sendRetraitDemande(phone, nom, tontine.getNom(), texteMontant));
+        phone -> messagerie.sendRetraitDemande(phone, nom, tontine.getNom(), texteMontant));
   }
 
   /** Envoi WhatsApp non bloquant, ignoré sans numéro. */
@@ -574,7 +574,7 @@ public class RetraitEpargneServiceImpl implements RetraitEpargneService {
         NotificationLiens.membre(membre.getId()));
     if (user.getPhone() != null) {
       try {
-        whatsappService.sendRetraitRemis(
+        messagerie.sendRetraitRemis(
             user.getPhone(),
             tontine.getNom(),
             montant.toPlainString(),

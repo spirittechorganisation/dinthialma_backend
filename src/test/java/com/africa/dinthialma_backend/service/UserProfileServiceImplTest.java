@@ -27,7 +27,7 @@ import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.ConflictException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -54,7 +54,7 @@ class UserProfileServiceImplTest {
   @Mock private UserRepository userRepository;
   @Mock private PhoneChangeRequestRepository phoneChangeRepository;
   @Mock private UserSessionService userSessionService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
 
   @Mock(answer = Answers.RETURNS_DEEP_STUBS)
   private Keycloak keycloak;
@@ -76,7 +76,7 @@ class UserProfileServiceImplTest {
             Mappers.getMapper(UserMapper.class),
             phoneChangeRepository,
             userSessionService,
-            whatsappService,
+            messagerie,
             keycloak,
             props,
             otpGarde);
@@ -164,7 +164,7 @@ class UserProfileServiceImplTest {
     PhoneChangeRequestEntity d = captor.getValue();
     assertThat(d.getOldPhone()).isEqualTo(user.getPhone());
     assertThat(d.getNewPhone()).isEqualTo(NOUVEAU);
-    verify(whatsappService).sendOtp(NOUVEAU, d.getOtpCode());
+    verify(messagerie).sendOtp(NOUVEAU, d.getOtpCode());
   }
 
   @Test
@@ -184,7 +184,7 @@ class UserProfileServiceImplTest {
         .isInstanceOfSatisfying(
             ConflictException.class,
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PHONE_ALREADY_USED));
-    verify(whatsappService, never()).sendOtp(any(), any());
+    verify(messagerie, never()).sendOtp(any(), any());
   }
 
   private PhoneChangeRequestEntity demande(LocalDateTime expiration) {

@@ -10,7 +10,9 @@ import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
 import com.africa.dinthialma_backend.notification.dto.EnvoiMessageResponse;
 import com.africa.dinthialma_backend.notification.dto.FiltresEnvois;
+import com.africa.dinthialma_backend.notification.dto.StatistiquesEnvoisResponse;
 import com.africa.dinthialma_backend.notification.service.interfaces.EnvoiMessageService;
+import com.africa.dinthialma_backend.notification.service.interfaces.StatistiquesEnvoisService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -44,6 +46,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class EnvoiMessageController {
 
   private final EnvoiMessageService envoiService;
+  private final StatistiquesEnvoisService statistiquesService;
   private final RequestHeaderParser headerParser;
 
   @GetMapping("/v1/admin/envois")
@@ -52,7 +55,8 @@ public class EnvoiMessageController {
       description =
           "🔒 Rôle : SUPER_ADMIN. Un essai par ligne, conservé 90 jours : canal, famille, type,"
               + " destinataire (numéro masqué), statut ENVOYE | ECHEC | IGNORE (famille désactivée,"
-              + " opération annulée) | SIMULE (mode mock), erreur courte, durée. Jamais le texte."
+              + " opération annulée) | SIMULE (mode mock) | DIFFERE (SMS mis en file pour 6 h) |"
+              + " BLOQUE (garde-fou SMS), erreur courte, durée. Jamais le texte."
               + " Filtres cumulables ; `du` / `au` inclus (heure de Dakar). Exemple : envois en"
               + " échec du jour, `?statut=ECHEC&du=2026-12-20`. Tri par défaut : plus récents"
               + " d'abord.")
@@ -98,5 +102,45 @@ public class EnvoiMessageController {
             Constants.Status.OK,
             ResponseMessageConstants.ENVOIS_LIST_SUCCESS,
             page));
+  }
+
+  @GetMapping("/v1/admin/envois/statistiques")
+  @Operation(
+      summary = "Compteurs des envois et SMS restants",
+      description =
+          "🔒 Rôle : SUPER_ADMIN. Par canal (SMS, WHATSAPP) sur la période : total, envoyés,"
+              + " échecs, bloqués, différés, simulés, ignorés, puis par statut, famille et type."
+              + " SMS du jour : plafond quotidien, SMS comptés et restants avant le plafond, file"
+              + " de nuit, solde chez le fournisseur (Orange : SMS restants, statut et expiration"
+              + " du contrat, lus au plus toutes les 5 minutes ; `erreur` si illisible). Aiguillage"
+              + " en vigueur (types par canal). `du` / `au` inclus (heure de Dakar), défaut :"
+              + " aujourd'hui.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Compteurs (`data`)",
+        content = @Content(schema = @Schema(implementation = StatistiquesEnvoisResponse.class))),
+    @ApiResponse(responseCode = "400", description = "`INVALID_PARAMETER` (du > au)"),
+    @ApiResponse(responseCode = "403", description = "Rôle SUPER_ADMIN requis (`FORBIDDEN`)"),
+  })
+  public ResponseEntity<CustomResponse> statistiques(
+      @Parameter(description = "Premier jour inclus (AAAA-MM-JJ)")
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate du,
+      @Parameter(description = "Dernier jour inclus (AAAA-MM-JJ)")
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate au,
+      HttpServletRequest httpRequest)
+      throws CustomException {
+    StatistiquesEnvoisResponse statistiques =
+        statistiquesService.statistiques(headerParser.extractKeycloakId(httpRequest), du, au);
+    return ResponseEntity.ok(
+        new CustomResponse(
+            Constants.Message.SUCCESS_BODY,
+            Constants.Status.OK,
+            ResponseMessageConstants.ENVOIS_STATISTIQUES_SUCCESS,
+            statistiques));
   }
 }

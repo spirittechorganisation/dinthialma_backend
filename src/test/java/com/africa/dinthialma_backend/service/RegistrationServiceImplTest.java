@@ -31,7 +31,7 @@ import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.ConflictException;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -57,7 +57,7 @@ class RegistrationServiceImplTest {
   @Mock private UserRepository userRepository;
   @Mock private UserRoleAssignmentRepository roleRepository;
   @Mock private KeycloakAuthService keycloakAuthService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private OtpGardeService otpGarde;
   @InjectMocks private RegistrationServiceImpl service;
 
@@ -115,7 +115,7 @@ class RegistrationServiceImplTest {
     verify(otpRepository, times(2)).deleteAllByPhoneAndPurpose(TEL, P);
     ArgumentCaptor<OtpVerification> captor = ArgumentCaptor.forClass(OtpVerification.class);
     verify(otpRepository, times(2)).save(captor.capture());
-    verify(whatsappService).sendOtp(TEL, captor.getAllValues().get(0).getCode());
+    verify(messagerie).sendOtp(TEL, captor.getAllValues().get(0).getCode());
   }
 
   @Test

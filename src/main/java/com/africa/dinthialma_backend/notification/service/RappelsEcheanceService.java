@@ -7,13 +7,15 @@ import com.africa.dinthialma_backend.contribution.repository.CotisationRepositor
 import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
+import com.africa.dinthialma_backend.notification.codeList.CanalNotification;
 import com.africa.dinthialma_backend.notification.codeList.CanalRappel;
-import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.NatureRappel;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
+import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
+import com.africa.dinthialma_backend.notification.sms.TextesSms;
 import com.africa.dinthialma_backend.tontine.calendrier.EcheancesTour;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
 import com.africa.dinthialma_backend.tontine.codeList.TontineStatut;
@@ -48,9 +50,11 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * <p>Chaque rappel n'est envoyé qu'une fois par échéance, destinataire et canal ({@link
- * JournalRappels}). WhatsApp n'est pas envoyé entre 21h00 et 8h00 : il part au premier passage
- * après 8h00 si la fenêtre du rappel est encore ouverte. Les échéances sont lues par échéance (et
- * non par « tour en cours ») pour rester valables quand un tour en aura plusieurs (B32).
+ * JournalRappels}). Canal externe selon l'aiguillage ({@code RAPPEL_ECHEANCE}) : SMS hors des
+ * heures calmes (22h00 – 6h00), WhatsApp de 8h00 à 21h00 ; en dehors, le rappel part au premier
+ * passage autorisé si sa fenêtre est encore ouverte, sinon il est abandonné (il n'a plus de sens).
+ * Les échéances sont lues par échéance (et non par « tour en cours ») pour rester valables quand un
+ * tour en aura plusieurs (B32).
  */
 @Slf4j
 @Service
@@ -77,7 +81,7 @@ public class RappelsEcheanceService {
   private final TontineMembreRepository membreRepository;
   private final CotisationRepository cotisationRepository;
   private final NotificationService notificationService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final JournalRappels journal;
 
   @Scheduled(cron = "0 */5 * * * *", zone = Fuseau.NOM)
@@ -170,8 +174,11 @@ public class RappelsEcheanceService {
       NatureRappel nature,
       LocalDateTime maintenant) {
     String message = messageRappel(echeance, nature);
-    boolean whatsappAutorise =
-        whatsappService.estActive(CategorieWhatsapp.RAPPEL) && whatsappAutorise(maintenant);
+    CanalNotification canal = messagerie.canal(TypeMessage.RAPPEL_ECHEANCE);
+    CanalRappel canalExterne =
+        canal == CanalNotification.SMS ? CanalRappel.SMS : CanalRappel.WHATSAPP;
+    boolean externeAutorise = messagerie.plageOuverte(TypeMessage.RAPPEL_ECHEANCE, maintenant);
+    String texteSms = canal == CanalNotification.SMS ? texteSms(echeance, nature) : null;
     for (TontineMembre membre : membres) {
       User user = membre.getUser();
       if (journal.reserver(echeance.getId(), user.getId(), nature, CanalRappel.IN_APP)) {
@@ -183,19 +190,30 @@ public class RappelsEcheanceService {
             echeance.getCycle().getTontine().getId(),
             NotificationLiens.cycle(echeance.getCycle().getId(), membre.getId()));
       }
-      if (whatsappAutorise
+      // SMS pendant les heures calmes (22 h – 6 h) ou WhatsApp de 21 h à 8 h : pas de réservation,
+      // le rappel part au premier passage autorisé tant que sa fenêtre est ouverte ; sinon
+      // abandonné
+      if (externeAutorise
           && user.getPhone() != null
-          && journal.reserver(echeance.getId(), user.getId(), nature, CanalRappel.WHATSAPP)) {
-        StatutEnvoi statut = whatsappService.sendRappelEcheance(user.getPhone(), message);
-        // B59, R7 : un échec est retenté au passage suivant (3 essais au plus)
+          && journal.reserver(echeance.getId(), user.getId(), nature, canalExterne)) {
+        StatutEnvoi statut = messagerie.sendRappelEcheance(user.getPhone(), message, texteSms);
+        // B59, R7 : un échec est retenté au passage suivant (3 essais au plus) ; un SMS bloqué par
+        // un garde-fou (quota, plafond) ne l'est pas
         journal.terminer(
-            echeance.getId(),
-            user.getId(),
-            nature,
-            CanalRappel.WHATSAPP,
-            statut != StatutEnvoi.ECHEC);
+            echeance.getId(), user.getId(), nature, canalExterne, statut != StatutEnvoi.ECHEC);
       }
     }
+  }
+
+  /** Texte SMS du rappel (alphabet GSM-7, 160 caractères au plus). */
+  private static String texteSms(EcheanceCycle echeance, NatureRappel nature) {
+    Tontine tontine = echeance.getCycle().getTontine();
+    String heure = echeance.getEcheanceAt().format(FORMAT_HEURE);
+    BigDecimal attendu = tontine.getMontantAttenduParMembre();
+    return nature == NatureRappel.VEILLE
+        ? TextesSms.rappelVeille(tontine.getNom(), attendu, heure)
+        : TextesSms.rappelHeuresAvant(
+            tontine.getNom(), attendu, tontine.getRappelHeuresAvant(), heure);
   }
 
   private static String messageRappel(EcheanceCycle echeance, NatureRappel nature) {

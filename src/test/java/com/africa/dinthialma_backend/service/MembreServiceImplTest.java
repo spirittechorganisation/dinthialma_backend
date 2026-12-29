@@ -35,7 +35,7 @@ import com.africa.dinthialma_backend.member.mapper.MembreMapper;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.member.service.impl.MembreServiceImpl;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.support.Fixtures;
@@ -78,7 +78,7 @@ class MembreServiceImplTest {
   @Mock private UserRoleAssignmentRepository roleRepository;
   @Mock private KeycloakAuthService keycloakAuthService;
   @Mock private AuditService auditService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private NotificationService notificationService;
   @InjectMocks private MembreServiceImpl service;
 
@@ -166,7 +166,7 @@ class MembreServiceImplTest {
               eq(tontine.getId()),
               any());
       verify(auditService).logCreate(eq(gestionnaire), eq("tontine_membres"), any());
-      verify(whatsappService, never()).sendTontineInvite(anyString(), anyString());
+      verify(messagerie, never()).sendTontineInvite(anyString(), anyString());
     }
 
     @Test
@@ -201,7 +201,7 @@ class MembreServiceImplTest {
       when(userRepository.findByPhoneAndDeletedAtIsNull("221771234567"))
           .thenReturn(Optional.empty());
       doThrow(new RuntimeException("WhatsApp KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendTontineInvite(anyString(), anyString());
 
       MembreResponse r =
@@ -218,7 +218,7 @@ class MembreServiceImplTest {
       assertThat(cree.getFirstName()).isEqualTo("Fatou");
       assertThat(cree.getPhone()).isEqualTo("221771234567");
       assertThat(r.getOrdreJackpot()).isEqualTo(2);
-      verify(whatsappService).sendTontineInvite("221771234567", tontine.getNom());
+      verify(messagerie).sendTontineInvite("221771234567", tontine.getNom());
       verify(roleRepository, never()).save(any());
       verify(keycloakAuthService, never()).assignRole(any(), any());
     }

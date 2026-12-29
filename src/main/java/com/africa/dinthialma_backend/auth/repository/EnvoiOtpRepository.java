@@ -19,9 +19,17 @@ public interface EnvoiOtpRepository extends JpaRepository<EnvoiOtp, UUID> {
   Optional<EnvoiOtp> findTopByPhoneAndCreatedAtAfterOrderByCreatedAtAsc(
       String phone, LocalDateTime depuis);
 
+  /** Envois demandés depuis cette adresse IP (empreinte) depuis {@code depuis}. */
+  long countByIpEmpreinteAndCreatedAtAfter(String ipEmpreinte, LocalDateTime depuis);
+
+  /** Plus ancien envoi de cette adresse dans la fenêtre. */
+  Optional<EnvoiOtp> findTopByIpEmpreinteAndCreatedAtAfterOrderByCreatedAtAsc(
+      String ipEmpreinte, LocalDateTime depuis);
+
   /**
    * Verrou transactionnel PostgreSQL propre à ce numéro : deux demandes simultanées pour le même
-   * numéro sont comptées l'une après l'autre (libéré à la fin de la transaction).
+   * numéro sont comptées l'une après l'autre (libéré à la fin de la transaction). Sert aussi pour
+   * une adresse IP (clé « ip: » + empreinte).
    */
   @Query(
       value = "SELECT CAST(pg_advisory_xact_lock(hashtext(:phone)) AS VARCHAR)",

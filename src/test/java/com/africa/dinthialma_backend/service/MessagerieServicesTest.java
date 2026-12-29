@@ -12,7 +12,6 @@ import com.africa.dinthialma_backend.notification.codeList.CanalEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
 import com.africa.dinthialma_backend.notification.codeList.StatutEnvoi;
 import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
-import com.africa.dinthialma_backend.notification.service.SmsService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois;
 import com.africa.dinthialma_backend.notification.service.interfaces.JournalEnvois.Trace;
@@ -39,10 +38,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * WhatsApp (open-wa) et SMS (LAfricaMobile) : contenu des messages et appel HTTP réel vers un faux
- * serveur local ; mode mock et panne réseau sans effet sur l'appelant.
+ * WhatsApp (open-wa) : contenu des messages et appel HTTP réel vers un faux serveur local ; mode
+ * mock et panne réseau sans effet sur l'appelant.
  */
-@DisplayName("Messagerie : WhatsappService et SmsService")
+@DisplayName("Messagerie : WhatsappService")
 @ExtendWith(OutputCaptureExtension.class)
 class MessagerieServicesTest {
 
@@ -205,60 +204,6 @@ class MessagerieServicesTest {
   }
 
   @Nested
-  @DisplayName("SmsService")
-  class Sms {
-
-    private SmsService sms(boolean mock, String url) {
-      SmsService s = new SmsService();
-      ReflectionTestUtils.setField(s, "apiUrl", url);
-      ReflectionTestUtils.setField(s, "accountId", "compte");
-      ReflectionTestUtils.setField(s, "password", "secret");
-      ReflectionTestUtils.setField(s, "sender", "DINTHIALMA");
-      ReflectionTestUtils.setField(s, "mock", mock);
-      return s;
-    }
-
-    @Test
-    @DisplayName("envoi : GET /push/send avec compte, destinataire, émetteur et texte encodé")
-    void envoi() {
-      sms(false, base).sendOtp("221770000001", "654321");
-      assertThat(requetes)
-          .singleElement()
-          .satisfies(
-              r ->
-                  assertThat(r)
-                      .startsWith("GET /push/send?")
-                      .contains(
-                          "account_id=compte",
-                          "to=221770000001",
-                          "DINTHIALMA",
-                          "Votre code Dinthialma : 654321"));
-    }
-
-    @Test
-    @DisplayName("modèles : rappel, invitation, jackpot")
-    void modeles() {
-      SmsService s = sms(false, base);
-      s.sendContributionReminder("1", "Tontine A", "1000 FCFA");
-      s.sendTontineInvite("2", "Tontine B");
-      s.sendJackpotNotification("3", "Tontine C", "5000 FCFA");
-      assertThat(requetes).hasSize(3);
-      assertThat(requetes.get(0)).contains("1000 FCFA", "Tontine A");
-      assertThat(requetes.get(1)).contains("Tontine B");
-      assertThat(requetes.get(2)).contains("5000 FCFA", "Tontine C");
-    }
-
-    @Test
-    @DisplayName("mode mock : aucun appel ; serveur injoignable : aucune exception")
-    void mockEtPanne() {
-      sms(true, base).send("1", "x");
-      assertThat(requetes).isEmpty();
-      assertThatCode(() -> sms(false, "http://127.0.0.1:1").send("1", "x"))
-          .doesNotThrowAnyException();
-    }
-  }
-
-  @Nested
   @DisplayName("B59 : journaux sans OTP ni numéro (R1), délais d'expiration (R2)")
   class Fiabilite {
 
@@ -284,31 +229,18 @@ class MessagerieServicesTest {
       return s;
     }
 
-    private SmsService sms(String url) {
-      SmsService s = new SmsService();
-      ReflectionTestUtils.setField(s, "apiUrl", url);
-      ReflectionTestUtils.setField(s, "accountId", "compte");
-      ReflectionTestUtils.setField(s, "password", "secret-lam");
-      ReflectionTestUtils.setField(s, "sender", "DINTHIALMA");
-      ReflectionTestUtils.setField(s, "mock", false);
-      return s;
-    }
-
     @Test
     @DisplayName(
-        "envoi réussi ou en échec : ni le code OTP, ni le numéro, ni le mot de passe du compte SMS"
-            + " dans les journaux ; numéro masqué")
+        "envoi WhatsApp réussi ou en échec : ni le code OTP ni le numéro dans les journaux ; numéro"
+            + " masqué")
     void journauxSansSecret() {
       ListAppender<ILoggingEvent> wa = journal(WhatsappService.class);
-      ListAppender<ILoggingEvent> sm = journal(SmsService.class);
 
       whatsapp(base).sendOtp("221770000001", "654321");
       whatsapp("http://127.0.0.1:1").sendOtp("221770000001", "654321");
-      sms(base).sendOtp("221770000001", "654321");
-      sms("http://127.0.0.1:1").sendOtp("221770000001", "654321");
 
-      assertThat(requetes).hasSize(2);
-      for (String t : List.of(texte(wa), texte(sm))) {
+      assertThat(requetes).hasSize(1);
+      for (String t : List.of(texte(wa))) {
         assertThat(t)
             .contains("221*******01")
             .doesNotContain("654321")
@@ -362,17 +294,6 @@ class MessagerieServicesTest {
       ReflectionTestUtils.setField(s, "apiUrl", url);
       ReflectionTestUtils.setField(s, "mock", mock);
       ReflectionTestUtils.setField(s, "appUrl", "https://app.test");
-      ReflectionTestUtils.setField(s, "journalEnvois", (JournalEnvois) traces::add);
-      return s;
-    }
-
-    private SmsService sms(boolean mock, String url) {
-      SmsService s = new SmsService();
-      ReflectionTestUtils.setField(s, "apiUrl", url);
-      ReflectionTestUtils.setField(s, "accountId", "compte");
-      ReflectionTestUtils.setField(s, "password", "secret");
-      ReflectionTestUtils.setField(s, "sender", "DINTHIALMA");
-      ReflectionTestUtils.setField(s, "mock", mock);
       ReflectionTestUtils.setField(s, "journalEnvois", (JournalEnvois) traces::add);
       return s;
     }
@@ -462,57 +383,24 @@ class MessagerieServicesTest {
     }
 
     @Test
-    @DisplayName("SMS : ENVOYE, ECHEC, SIMULE, avec la famille équivalente")
-    void journalSms() {
-      sms(false, base).sendOtp("221770000001", "654321");
-      sms(false, "http://127.0.0.1:1").sendTontineInvite("221770000001", "T");
-      SmsService mock = sms(true, base);
-      mock.sendContributionReminder("1", "T", "1 F");
-      mock.sendJackpotNotification("1", "T", "1 F");
-      mock.send("1", "x");
-
-      assertThat(traces).extracting(Trace::canal).containsOnly(CanalEnvoi.SMS);
-      assertThat(traces)
-          .extracting(Trace::statut)
-          .containsExactly(
-              StatutEnvoi.ENVOYE,
-              StatutEnvoi.ECHEC,
-              StatutEnvoi.SIMULE,
-              StatutEnvoi.SIMULE,
-              StatutEnvoi.SIMULE);
-      assertThat(traces)
-          .extracting(Trace::famille)
-          .containsExactly(
-              CategorieWhatsapp.OTP,
-              CategorieWhatsapp.INVITATION,
-              CategorieWhatsapp.RAPPEL,
-              CategorieWhatsapp.JACKPOT,
-              null);
-      assertThat(traces.get(1).erreur()).isNotBlank().doesNotContain("secret");
-    }
-
-    @Test
     @DisplayName(
         "R5 : dans une transaction rien ne part avant le commit ; annulée : rien ne part, IGNORE")
     void apresCommit() {
       WhatsappService wa = whatsapp(false, base);
-      SmsService sm = sms(false, base);
 
       ouvrirTransaction();
       wa.sendOtp("221770000001", "123456");
-      sm.sendOtp("221770000001", "123456");
       assertThat(requetes).isEmpty();
       assertThat(traces).isEmpty();
       fermerTransaction(TransactionSynchronization.STATUS_COMMITTED);
-      assertThat(requetes).hasSize(2);
+      assertThat(requetes).hasSize(1);
 
       ouvrirTransaction();
       wa.sendTontineInvite("221770000001", "T");
       wa.send("221770000001", "x");
-      sm.send("221770000001", "x");
       fermerTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
-      assertThat(requetes).hasSize(2);
-      assertThat(traces.subList(2, 5))
+      assertThat(requetes).hasSize(1);
+      assertThat(traces.subList(1, 3))
           .allSatisfy(
               t -> {
                 assertThat(t.statut()).isEqualTo(StatutEnvoi.IGNORE);

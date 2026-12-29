@@ -157,6 +157,11 @@ dinthialma:
     frontend: ${FRONTEND_URL:http://localhost:3000,http://localhost:3001,http://localhost:5173,http://localhost:4200}
   app:
     url: ${APP_URL:https://www.dinthialma.com}
+  # Anti-pompage des SMS : envois d'OTP par adresse IP (tous numéros et motifs), en plus des
+  # 3 par numéro et par heure. Plusieurs abonnés mobiles partagent souvent une même IP (CGNAT).
+  otp:
+    max-par-ip-heure: ${OTP_MAX_PAR_IP_HEURE:10}
+    max-par-ip-jour: ${OTP_MAX_PAR_IP_JOUR:30}
   # Configuration publique exposée au front (GET /v1/public/config) – vide = non renseigné
   support:
     whatsapp: ${SUPPORT_WHATSAPP:}
@@ -198,7 +203,41 @@ app:
     # ⚠️ OBLIGATOIRE en production – doit être une chaîne forte de 32+ caractères.
     token-encryption-key: ${TOKEN_ENCRYPTION_KEY:dinthialma-default-key-change-in-prod!}
 
-# ─── SMS – LAfricaMobile (LAMPUSH) ────────────────────────────────
+# ─── SMS : fournisseur, garde-fous et aiguillage des messages ─────
+# Fournisseur : ORANGE (API « SMS Senegal ») | LAM (LAfricaMobile) | SIMULE (journaux seulement).
+# Secrets uniquement par variables d'environnement (jamais dans ce fichier).
+sms:
+  fournisseur: ${SMS_FOURNISSEUR:SIMULE}
+  # Plafond quotidien global (tous destinataires, heure de Dakar) ; au-delà : rien ne part + alerte
+  plafond-quotidien: ${SMS_PLAFOND_QUOTIDIEN:200}
+  # Conditions d'Orange : 3 SMS par numéro et par jour, dont 1 gardé pour un OTP
+  par-numero-par-jour: ${SMS_PAR_NUMERO_PAR_JOUR:3}
+  reserve-otp: ${SMS_RESERVE_OTP:1}
+  # Conditions d'Orange : aucun SMS de 22 h à 6 h, sauf OTP (les autres partent à 6 h)
+  heures-calmes:
+    debut: "22:00"
+    fin: "06:00"
+  orange:
+    url: ${ORANGE_SMS_URL:https://api.orange.com}
+    # Soit l'identifiant et le secret de l'application Orange, soit l'en-tête « Basic … » fourni
+    # par Orange (prioritaire s'il est renseigné)
+    client-id: ${ORANGE_SMS_CLIENT_ID:}
+    client-secret: ${ORANGE_SMS_CLIENT_SECRET:}
+    en-tete-autorisation: ${ORANGE_SMS_EN_TETE_AUTORISATION:}
+    # Numéro d'expéditeur du pays donné par la documentation Orange (Sénégal : tel:+2210000)
+    numero-expediteur: ${ORANGE_SMS_NUMERO_EXPEDITEUR:2210000}
+    # Nom d'expéditeur personnalisé, envoyé seulement s'il est renseigné (validé par Orange avant)
+    nom-expediteur: ${ORANGE_SMS_NOM_EXPEDITEUR:}
+
+# Canal externe par type de message (TypeMessage), pris en compte au redémarrage. Un type absent
+# des deux listes : notification dans l'application seulement. Types possibles en SMS : OTP,
+# JACKPOT, RETRAIT_ACCEPTE, RETRAIT_REFUSE, RAPPEL_ECHEANCE, RETRAIT_REMIS, DISTRIBUTION_FINALE,
+# INVITATION_TONTINE. WhatsApp désactivé tant qu'aucun numéro officiel n'existe.
+notifications:
+  sms: ${NOTIFICATIONS_SMS:OTP,JACKPOT,RETRAIT_ACCEPTE,RETRAIT_REFUSE,RAPPEL_ECHEANCE}
+  whatsapp: ${NOTIFICATIONS_WHATSAPP:}
+
+# ─── SMS – LAfricaMobile (LAMPUSH), si SMS_FOURNISSEUR=LAM ─────────
 lam:
   sms:
     api-url: ${LAM_SMS_URL:https://lamsms.lafricamobile.com/api}

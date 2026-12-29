@@ -12,7 +12,7 @@ import lombok.experimental.SuperBuilder;
 
 /**
  * Demande d'envoi d'OTP (SE07, V045) : journal servant à limiter les envois par numéro et par
- * heure, tous motifs confondus. Le code lui-même n'y figure pas.
+ * heure, tous motifs confondus, et par adresse IP (V056). Le code lui-même n'y figure pas.
  */
 @Getter
 @Setter
@@ -28,4 +28,11 @@ public class EnvoiOtp extends BaseEntity {
 
   @Column(name = "purpose", nullable = false, length = 30)
   private String purpose;
+
+  /**
+   * Empreinte de l'adresse IP du demandeur (HMAC, jamais l'adresse en clair) ; vide hors requête
+   * HTTP et pour les envois antérieurs à V056.
+   */
+  @Column(name = "ip_empreinte", length = 64)
+  private String ipEmpreinte;
 }

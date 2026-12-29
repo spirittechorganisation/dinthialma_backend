@@ -15,6 +15,8 @@ public final class ResponseMessageConstants {
   public static final String AUTH_OTP_INVALID = "OTP invalide ou expiré";
   public static final String AUTH_OTP_RATE_LIMITED =
       "Trop de codes demandés pour ce numéro. Réessayez plus tard.";
+  public static final String AUTH_OTP_IP_RATE_LIMITED =
+      "Trop de codes demandés depuis cette connexion. Réessayez plus tard.";
   public static final String AUTH_OTP_TOO_MANY_ATTEMPTS =
       "Trop d'essais incorrects : ce code n'est plus valable, demandez-en un nouveau.";
   public static final String AUTH_PIN_DISABLED =
@@ -230,6 +232,8 @@ public final class ResponseMessageConstants {
 
   // ─── Journal des envois WhatsApp / SMS (B59, R6) ───────────────────────────
   public static final String ENVOIS_LIST_SUCCESS = "Journal des envois récupéré avec succès";
+  public static final String ENVOIS_STATISTIQUES_SUCCESS =
+      "Compteurs des envois récupérés avec succès";
 
   // ─── Caisse de la tontine (B29) ────────────────────────────────────────────
   public static final String CAISSE_SUCCESS = "Caisse récupérée avec succès";

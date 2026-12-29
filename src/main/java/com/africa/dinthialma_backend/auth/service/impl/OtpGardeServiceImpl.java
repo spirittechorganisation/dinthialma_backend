@@ -12,11 +12,14 @@ import com.africa.dinthialma_backend.common.constants.ResponseMessageConstants;
 import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.TooManyRequestsException;
+import com.africa.dinthialma_backend.common.util.AdresseClient;
+import com.africa.dinthialma_backend.common.util.Empreintes;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +33,18 @@ public class OtpGardeServiceImpl implements OtpGardeService {
   private final OtpVerificationRepository otpRepository;
   private final PhoneChangeRequestRepository phoneChangeRepository;
   private final Clock horloge;
+
+  /** Envois d'OTP au plus par adresse IP et par heure, tous numéros et motifs confondus. */
+  @Value("${dinthialma.otp.max-par-ip-heure:10}")
+  private int maxParIpHeure;
+
+  /** Envois d'OTP au plus par adresse IP sur 24 heures glissantes. */
+  @Value("${dinthialma.otp.max-par-ip-jour:30}")
+  private int maxParIpJour;
+
+  /** Clé de l'empreinte HMAC des adresses IP (jamais stockées en clair). */
+  @Value("${dinthialma.otp.cle-empreinte-ip:${app.security.token-encryption-key:}}")
+  private String cleEmpreinteIp;
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
@@ -51,7 +66,51 @@ public class OtpGardeServiceImpl implements OtpGardeService {
           ErrorCode.OTP_RATE_LIMITED,
           Math.max(1, attente));
     }
-    envoiRepository.save(EnvoiOtp.builder().phone(phone).purpose(purpose).build());
+    String ip = empreinteIp();
+    if (ip != null) {
+      envoiRepository.verrouillerNumero("ip:" + ip);
+      verifierLimiteIp(ip, maintenant, Duration.ofHours(1), maxParIpHeure, purpose);
+      verifierLimiteIp(ip, maintenant, Duration.ofDays(1), maxParIpJour, purpose);
+    }
+    envoiRepository.save(EnvoiOtp.builder().phone(phone).purpose(purpose).ipEmpreinte(ip).build());
+  }
+
+  /**
+   * Empreinte de l'adresse du demandeur ; {@code null} hors requête HTTP (aucune limite par IP
+   * alors) ou sans clé configurée.
+   */
+  private String empreinteIp() {
+    String adresse = AdresseClient.courante();
+    if (adresse == null || cleEmpreinteIp == null || cleEmpreinteIp.isBlank()) {
+      return null;
+    }
+    return Empreintes.hmac(cleEmpreinteIp, adresse);
+  }
+
+  /**
+   * Refuse (429 {@code OTP_RATE_LIMITED}) si cette adresse a atteint {@code limite} sur la fenêtre.
+   */
+  private void verifierLimiteIp(
+      String ip, LocalDateTime maintenant, Duration fenetre, int limite, String purpose)
+      throws TooManyRequestsException {
+    LocalDateTime debut = maintenant.minus(fenetre);
+    if (envoiRepository.countByIpEmpreinteAndCreatedAtAfter(ip, debut) < limite) {
+      return;
+    }
+    long attente =
+        envoiRepository
+            .findTopByIpEmpreinteAndCreatedAtAfterOrderByCreatedAtAsc(ip, debut)
+            .map(e -> Duration.between(maintenant, e.getCreatedAt().plus(fenetre)).getSeconds())
+            .orElse(fenetre.getSeconds());
+    log.warn(
+        "Envoi d'OTP refusé : limite par adresse IP atteinte ({} / {}) – motif={}",
+        limite,
+        fenetre,
+        purpose);
+    throw new TooManyRequestsException(
+        ResponseMessageConstants.AUTH_OTP_IP_RATE_LIMITED,
+        ErrorCode.OTP_RATE_LIMITED,
+        Math.max(1, attente));
   }
 
   @Override

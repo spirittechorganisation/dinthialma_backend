@@ -42,8 +42,8 @@ import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.SchedulerService;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.paiement.service.interfaces.FraisPaiementService;
@@ -121,7 +121,7 @@ class CycleServiceImplTest {
   @Mock private UserRoleAssignmentRepository roleRepository;
   @Mock private AuditService auditService;
   @Mock private SchedulerService schedulerService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private NotificationService notificationService;
   @Mock private DistributionEvenementielleRepository distributionRepository;
   @Mock private PrioriteJackpotService prioriteService;
@@ -614,7 +614,7 @@ class CycleServiceImplTest {
       assertThat(r.getDistributionParMembre()).isNull();
       assertThat(c2.getStatut()).isEqualTo(CycleStatut.EN_COURS);
       assertThat(enAttente.getStatut()).isEqualTo(CotisationStatut.EN_RETARD);
-      verify(whatsappService, never()).sendDistributionFinale(any(), any(), any(), any());
+      verify(messagerie, never()).sendDistributionFinale(any(), any(), any(), any());
     }
 
     @Test
@@ -643,7 +643,7 @@ class CycleServiceImplTest {
                   commission(CommissionType.FRAIS_FIXES_PAR_CYCLE, "300"),
                   commission(CommissionType.FRAIS_ADHESION, "1000")));
       doThrow(new RuntimeException("WhatsApp KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendDistributionFinaleAdmin(any(), any(), any(), anyInt());
 
       CycleResponse r = service.closeCycle(kc, tontine.getId(), c2.getId());
@@ -674,7 +674,7 @@ class CycleServiceImplTest {
       assertThat(ligneAwa.getMontantNet()).isEqualByComparingTo("1725");
       assertThat(ligneAwa.getTontine()).isSameAs(tontine);
       assertThat(ligneAwa.getCycle()).isSameAs(c2);
-      verify(whatsappService, times(3))
+      verify(messagerie, times(3))
           .sendDistributionFinale(any(), eq(tontine.getNom()), any(), any());
       verify(notificationService, times(4))
           .notify(
@@ -743,7 +743,7 @@ class CycleServiceImplTest {
       when(cycleRepository.findByTontine_IdAndDeletedAtIsNullOrderByNumeroCycleAsc(tontine.getId()))
           .thenReturn(List.of(c));
       doThrow(new RuntimeException("KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendDistributionFinaleAdmin(any(), any(), any(), anyInt());
 
       CycleResponse r = service.closeCycle(kc, tontine.getId(), c.getId());
@@ -862,7 +862,7 @@ class CycleServiceImplTest {
       connu(membres.get(0));
       connu(membres.get(2));
       doThrow(new RuntimeException("KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendJackpotManuelAdmin(any(), any(), anyInt(), any());
 
       CycleResponse r =
@@ -1556,7 +1556,7 @@ class CycleServiceImplTest {
       ArgumentCaptor<List<DistributionEvenementielle>> lignes = ArgumentCaptor.forClass(List.class);
       verify(distributionRepository).saveAll(lignes.capture());
       assertThat(lignes.getValue()).hasSize(4);
-      verify(whatsappService, times(4)).sendDistributionFinale(any(), any(), any(), any());
+      verify(messagerie, times(4)).sendDistributionFinale(any(), any(), any(), any());
     }
 
     @Test
@@ -1887,8 +1887,8 @@ class CycleServiceImplTest {
           .containsExactlyInAnyOrder(
               new BigDecimal("10000"), new BigDecimal("46000"), BigDecimal.ZERO);
       // Binta (soldée, rien à recevoir) ne reçoit pas « vous avez reçu 0 FCFA »
-      verify(whatsappService, times(2)).sendDistributionFinale(any(), any(), any(), any());
-      verify(whatsappService, never())
+      verify(messagerie, times(2)).sendDistributionFinale(any(), any(), any(), any());
+      verify(messagerie, never())
           .sendDistributionFinale(eq(binta.getUser().getPhone()), any(), any(), any());
     }
 
@@ -1961,7 +1961,7 @@ class CycleServiceImplTest {
               contains("49500 FCFA par Wave (500 F de frais)"),
               eq(tontine.getId()),
               any());
-      verify(whatsappService)
+      verify(messagerie)
           .sendDistributionFinale(eq(awa.getUser().getPhone()), any(), eq("49500"), eq("50000"));
     }
   }

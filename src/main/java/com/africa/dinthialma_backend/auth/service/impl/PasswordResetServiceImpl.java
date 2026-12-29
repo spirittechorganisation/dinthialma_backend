@@ -19,7 +19,7 @@ import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.util.OtpUtils;
 import com.africa.dinthialma_backend.common.util.PhoneUtils;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,7 +41,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
   private final UserRepository userRepository;
   private final KeycloakAuthService keycloakAuthService;
   private final UserSessionService userSessionService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final OtpGardeService otpGarde;
 
   // ─── Étape 1 : Envoi OTP (anti-énumération) ────────────────────────
@@ -84,7 +84,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             .build();
 
     otpVerificationRepository.save(otp);
-    whatsappService.sendOtp(phone, code);
+    messagerie.sendOtp(phone, code);
     log.info("OTP reset mot de passe envoyé au numéro : {}", PhoneUtils.masquer(phone));
   }
 

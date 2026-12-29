@@ -44,7 +44,7 @@
 | `/login` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | username(phone/email) + password + clientType ; `appareilId` (B53) : appareil identifié + PIN configuré + pas SUPER_ADMIN → jeton hors ligne, session de confiance |
 | `/logout` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | révoque session Keycloak |
 | `/refresh` | POST | ✅ | ✅ | ✅ | ✅ | ✅ | refresh_token (normal ou hors ligne) → nouveaux tokens ; la session de l'appareil reçoit le nouveau (rotation, B53) |
-| `/register/send-otp` | POST | ✅ | – | – | – | – | envoie OTP ; 3 envois / numéro / heure tous motifs (`OTP_RATE_LIMITED`), 5 essais par code (`OTP_TOO_MANY_ATTEMPTS`) – SE07 |
+| `/register/send-otp` | POST | ✅ | – | – | – | – | envoie OTP (SMS Orange, voir « Aiguillage des messages ») ; 3 envois / numéro / heure tous motifs (`OTP_RATE_LIMITED`), 5 essais par code (`OTP_TOO_MANY_ATTEMPTS`) – SE07 ; par adresse IP, tous numéros et motifs (les trois `send-otp`) : 10 / heure, 30 / 24 h (`OTP_RATE_LIMITED`, `data.retryAfterSeconds`) ; garde-fous SMS ensuite (3 SMS / numéro / jour, plafond quotidien) |
 | `/register/verify-otp` | POST | ✅ | – | – | – | – | vérifie OTP |
 | `/register/complete` | POST | ✅ | – | – | – | – | finalise inscription ; avec `clientType` (+`deviceInfo`) : connexion automatique, jetons à plat dans la réponse comme `/login` |
 | `/forgot-password/send-otp` | POST | ✅ | – | – | – | – | anti-énumération |
@@ -203,7 +203,8 @@
 | `/dashboard/users/{id}/enable` | POST | ❌ | ✅ | Réactiver un compte |
 | `/dashboard/users/{id}/roles` | PUT | ❌ | ✅ | Modifier les rôles |
 | `/dashboard/contributions` | GET | ❌ | ✅ | Toutes cotisations (pageable, filtres cumulables `?statut=` `?tontineId=`) |
-| `/envois` | GET | ❌ | ✅ | Journal des envois WhatsApp / SMS (B59, R6) : pageable (tri `createdAt` DESC), filtres `?statut=` (multi : ENVOYE \| ECHEC \| IGNORE \| SIMULE), `?canal=`, `?famille=`, `?userId=` ou `?telephone=` (inconnu = vide), `?du=&au=` inclus ; numéro masqué, jamais le texte ; 90 jours |
+| `/envois` | GET | ❌ | ✅ | Journal des envois WhatsApp / SMS (B59, R6) : pageable (tri `createdAt` DESC), filtres `?statut=` (multi : ENVOYE \| ECHEC \| IGNORE \| SIMULE \| DIFFERE \| BLOQUE), `?canal=`, `?famille=`, `?userId=` ou `?telephone=` (inconnu = vide), `?du=&au=` inclus ; numéro masqué, jamais le texte ; 90 jours |
+| `/envois/statistiques` | GET | ❌ | ✅ | Compteurs (`?du=&au=` inclus, défaut aujourd'hui ; `du` > `au` → `INVALID_PARAMETER`) : par canal SMS / WHATSAPP total, envoyés, échecs, bloqués, différés, simulés, ignorés + `parStatut`, `parFamille`, `parType` ; `sms` du jour : `fournisseur`, `plafondQuotidien`, `comptesAujourdhui`, `restantsAujourdhui`, `parNumeroParJour`, `enAttenteNuit`, `soldeFournisseur` (Orange : `unitesRestantes`, `statut`, `expiration`, `offre`, `erreur`, `luLe`, lu au plus toutes les 5 min ; absent pour LAM / simulé) ; `aiguillage` (types par canal) |
 | `/my-dashboard` | GET | ✅ | ✅ | Métriques de l'admin pour ses tontines (`tontines` = `PagedModel`) + agrégats globaux : `nombreTontinesGerees`, `montantTotalValide`, `totalMembres`, `totalCotisationsEnAttente/EnRetard`, `totalDemandesEnAttente`, `totalCollecteToursEnCours`, `totalAttenduToursEnCours` ; par tontine : `gagnantsADesigner`, `demandesEnAttente`, `prioritesEnAttente`, `retraitsEnAttente` (B42 lot 2), `toursARemettre` (tours EN_COURS antérieurs au tour en cours, B33 lot 3) + `cycleEnCours` (le plus récent des tours EN_COURS ; `montantCollecte`, `montantEnAttente`, `montantAttendu` = `montantJackpotPrevu` sur le tour complet, `tousPayes`, `nombreEcheances`, `numeroEcheanceCourante`, `membresAyantPaye` / `membresEnAttente` sur l'échéance courante, `membresActifs`) (B32) |
 
 ### 🙋 Mon espace (`/v1/me`)
@@ -330,16 +331,22 @@ src/main/java/com/africa/dinthialma_backend/
 │   └── service/
 │       ├── interfaces/ CotisationService, SuiviTourService, RepriseService
 │       └── impl/       CotisationServiceImpl, SuiviTourServiceImpl, RepriseServiceImpl
-├── notification/   ✅ SMS (LAfricaMobile) + notifications in-app
-│   ├── codeList/       NotificationType (34 valeurs), CanalEnvoi, StatutEnvoi, TypeMessage, StatutRappel
+├── notification/   ✅ SMS (Orange, LAfricaMobile, simulé) + WhatsApp (désactivé) + notifications in-app
+│   ├── codeList/       NotificationType (34 valeurs), CanalEnvoi, StatutEnvoi, TypeMessage, StatutRappel,
+│   │                   CanalNotification, CodeFournisseurSms
 │   ├── controller/     NotificationController, EnvoiMessageController (B59)
-│   ├── dto/            NotificationResponse, EnvoiMessageResponse, FiltresEnvois
-│   ├── entity/         UserNotification, RappelEnvoye, EnvoiMessage (B59)
-│   ├── repository/     NotificationRepository, RappelEnvoyeRepository, EnvoiMessageRepository
+│   ├── dto/            NotificationResponse, EnvoiMessageResponse, FiltresEnvois, StatistiquesEnvoisResponse
+│   ├── entity/         UserNotification, RappelEnvoye, EnvoiMessage (B59), QuotaSms, SmsDiffere
+│   ├── repository/     NotificationRepository, RappelEnvoyeRepository, EnvoiMessageRepository,
+│   │                   QuotaSmsRepository, SmsDiffereRepository
+│   ├── sms/            FournisseurSms (+ Orange, Lam, Simule), ConfigurationSms, TextesSms, Gsm7
 │   └── service/
-│       ├── interfaces/ NotificationService, JournalEnvois, EnvoiMessageService
-│       ├── impl/       NotificationServiceImpl, JournalEnvoisImpl, EnvoiMessageServiceImpl
-│       └── (directs)   SmsService, WhatsappService, SchedulerService, RappelsEcheanceService, JournalRappels
+│       ├── interfaces/ NotificationService, JournalEnvois, EnvoiMessageService, StatistiquesEnvoisService
+│       ├── impl/       NotificationServiceImpl, JournalEnvoisImpl, EnvoiMessageServiceImpl,
+│       │               StatistiquesEnvoisServiceImpl
+│       └── (directs)   MessagerieService (point d'entrée du métier), AiguillageMessages, SmsService,
+│                       QuotasSms, SmsDifferesService, WhatsappService, SchedulerService,
+│                       RappelsEcheanceService, JournalRappels
 ├── me/             ✅ Vues transverses de l'utilisateur connecté (/v1/me, /v1/qr)
 │   ├── codeList/       StatutCotisationDue, ModeActivite, TypeActivite
 │   ├── controller/     MeController, QrController, CompteController
@@ -687,7 +694,11 @@ obligatoire** : sans Docker démarré, le build échoue (les `*IT` ne sont jamai
 
 | V054 | `caisse_commune.sql` | B29 lot 1 : table `mouvements_caisse` (sens, type, montant, date, membre, référence, `inverse_de`, `reconstitue`) ; `tontines.visibilite_caisse` (reprise GESTIONNAIRE) ; reconstitution idempotente de l'historique (section entre marqueurs `RECONSTITUTION B29`) |
 
-Prochaine version disponible : **V055**
+| V055 | `sms_quotas_et_file_de_nuit.sql` | SMS Orange : table `sms_quotas` (jour, clé `GLOBAL` ou empreinte SHA-256 du numéro, nombre ; index unique, upsert atomique) ; table `sms_differes` (SMS non urgents demandés de 22 h à 6 h, envoyés à 6 h puis supprimés) |
+
+| V056 | `otp_limite_par_ip.sql` | `envois_otp.ip_empreinte` (HMAC-SHA-256 de l'adresse IP, jamais en clair) + index (ip_empreinte, created_at) : limite des OTP par adresse |
+
+Prochaine version disponible : **V057**
 
 ---
 
@@ -818,7 +829,7 @@ Prochaine version disponible : **V055**
 
 | Feature | Statut |
 |---------|--------|
-| SMS OTP | ✅ (mock dev) |
+| SMS OTP (Orange ; simulé en développement et en test) | ✅ |
 | SMS invitation membre pré-inscrit | ✅ |
 | Rappel cotisation ROTATIVE (scheduler 8h) | ✅ |
 | Rappels EVENEMENTIELLE J-X avec compte à rebours | ✅ |
@@ -928,11 +939,62 @@ cd docker && docker compose up -d
 | `BOOTSTRAP_ENABLED` | `true` | Créer SUPER_ADMIN au 1er démarrage ; profil `docker` : refusé si `BOOTSTRAP_SUPER_ADMIN_PASSWORD` est vide ou `password123` (B59, R12) |
 | `BOOTSTRAP_SUPER_ADMIN_PHONE` | `221783703310` | Sans le `+` |
 | `TOKEN_ENCRYPTION_KEY` | *(dev default)* | Clé AES-256 pour refresh tokens ; profil `docker` (production) : le backend **refuse de démarrer** si elle est vide, égale à la clé de développement ou de moins de 32 caractères (`GardeSecretsProduction`, B59, R12) ; la changer déconnecte les appareils de confiance (B53) |
-| `OPENWA_CATEGORIES` | `OTP,INVITATION,JACKPOT` | Familles de messages WhatsApp réellement envoyées (voir ci-dessous) |
+| `OPENWA_CATEGORIES` | `OTP,INVITATION,JACKPOT` | Familles de messages WhatsApp réellement envoyées (second filtre, après l'aiguillage) |
+| `SMS_FOURNISSEUR` | `SIMULE` (`ORANGE` dans les compose de production) | `ORANGE` \| `LAM` \| `SIMULE` (rien ne part, contenu dans les journaux) |
+| `ORANGE_SMS_CLIENT_ID`, `ORANGE_SMS_CLIENT_SECRET` | – | Application Orange « SMS Senegal » ; ou `ORANGE_SMS_EN_TETE_AUTORISATION` (en-tête « Basic … » fourni par Orange, prioritaire) |
+| `ORANGE_SMS_NUMERO_EXPEDITEUR` | `2210000` | Numéro d'expéditeur du Sénégal donné par la documentation Orange (`tel:+2210000`) |
+| `ORANGE_SMS_NOM_EXPEDITEUR` | – | Nom d'expéditeur, envoyé seulement s'il est renseigné (validé par Orange au préalable) |
+| `SMS_PLAFOND_QUOTIDIEN` | `200` | SMS par jour, tous destinataires ; au-delà rien ne part (alerte ERROR, `BLOQUE`) |
+| `OTP_MAX_PAR_IP_HEURE`, `OTP_MAX_PAR_IP_JOUR` | `10`, `30` | Envois d'OTP par adresse IP (heure, 24 h glissantes), tous numéros et motifs ; adresse gardée en empreinte HMAC (clé : `dinthialma.otp.cle-empreinte-ip`, défaut `TOKEN_ENCRYPTION_KEY`) |
+| `NOTIFICATIONS_SMS` | `OTP,JACKPOT,RETRAIT_ACCEPTE,RETRAIT_REFUSE,RAPPEL_ECHEANCE` | Types de message envoyés en SMS (voir « Aiguillage des messages ») |
+| `NOTIFICATIONS_WHATSAPP` | *(vide)* | Types envoyés en WhatsApp (désactivé tant qu'aucun numéro officiel n'existe) |
 | `SCHEDULING_POOL_SIZE` | `4` | Fils des tâches planifiées (`@Scheduled`) : une tâche lente ne retarde pas les autres |
+
+### Aiguillage des messages et SMS Orange
+
+Le numéro OpenWA est banni : les messages externes partent désormais en **SMS** par l'API « SMS Senegal »
+d'Orange. Le métier n'appelle que **`MessagerieService`** (jamais `WhatsappService` ni `SmsService`) ; la
+notification dans l'application est toujours créée par l'appelant.
+
+- **Aiguillage** (`AiguillageMessages`) : canal `SMS` \| `WHATSAPP` \| `AUCUN` par `TypeMessage`, variables
+  `NOTIFICATIONS_SMS` / `NOTIFICATIONS_WHATSAPP` (redémarrage, sans nouvelle image). Défaut : OTP (inscription,
+  mot de passe, PIN, changement de numéro), `JACKPOT` (gagnant d'un tour), `RETRAIT_ACCEPTE`, `RETRAIT_REFUSE`,
+  `RAPPEL_ECHEANCE` en SMS ; tout le reste dans l'application seulement ; WhatsApp vide. Démarrage refusé si un
+  type est dans les deux listes ou en SMS sans modèle (`AiguillageMessages.MODELES_SMS` : les cinq ci-dessus +
+  `RETRAIT_REMIS`, `DISTRIBUTION_FINALE`, `INVITATION_TONTINE`).
+- **Fournisseur** (`sms.fournisseur`, `ConfigurationSms`) : `FournisseurSmsOrange` (jeton OAuth2 « client
+  credentials » gardé jusqu'à une minute de son expiration, un seul renouvellement à la fois ; envoi
+  `POST /smsmessaging/v1/outbound/tel%3A%2B2210000/requests` ; `senderName` seulement s'il est configuré),
+  `FournisseurSmsLam` (code historique), `FournisseurSmsSimule` (journaux, numéro masqué, code OTP visible
+  seulement avec `dinthialma.otp.afficher-dans-logs`). Erreurs : motif court (`ORANGE_401`, `DELAI_DEPASSE`…),
+  aucune nouvelle tentative ; solde épuisé, contrat expiré, identifiants ou accès refusés → `ALERTE SMS` (ERROR).
+- **Anti-pompage** (`OtpGardeService`, avant tout SMS d'OTP) : 3 par numéro et par heure, puis par adresse IP
+  10 par heure et 30 par 24 h (`envois_otp.ip_empreinte`, V056 ; adresse lue par `AdresseClient` derrière le proxy,
+  `forward-headers-strategy: framework`) ; hors requête HTTP, pas de limite par IP.
+- **Console** : `GET /v1/admin/envois/statistiques` (SUPER_ADMIN) : compteurs par canal, SMS du jour et restants
+  avant le plafond, file de nuit, solde Orange (`GET /sms/admin/v1/contracts?country=SEN`, gardé 5 min,
+  `FournisseurSms.solde()`).
+- **Garde-fous** (`SmsService`, dans cet ordre) : numéro sénégalais `221` + 9 chiffres (sinon `BLOQUE`
+  `NUMERO_HORS_SENEGAL`) ; **heures calmes 22 h – 6 h** (Dakar) : OTP envoyés, autres SMS mis en file
+  (`sms_differes`, `DIFFERE`) et envoyés à 6 h par `SmsDifferesService` (toutes les 5 min, `SKIP LOCKED`) ;
+  **3 SMS par numéro et par jour** dont 1 gardé pour un OTP (`QUOTA_PAR_NUMERO`) ; **plafond quotidien global**
+  (`PLAFOND_QUOTIDIEN`, une alerte ERROR par jour). Compteurs `sms_quotas` réservés avant l'envoi (upsert
+  atomique, empreinte du numéro), rendus si l'envoi échoue, purgés chaque nuit à 3h40.
+- **Rappels d'échéance** : SMS hors heures calmes (WhatsApp : 8 h – 21 h) ; en dehors, rien n'est réservé et le
+  rappel part au premier passage autorisé tant que sa fenêtre est ouverte, sinon il est abandonné (après
+  l'échéance il n'a plus de sens). Réservation `rappels_envoyes` sur le canal `SMS`, 3 essais en cas d'`ECHEC`
+  (un `BLOQUE` n'est pas retenté).
+- **Textes** (`TextesSms`, `Gsm7`) : préfixe « Dinthialma : », jamais le nom du fournisseur, 160 caractères au
+  plus en GSM-7 de base (aucun émoji, ni « ’ », « … », « ê », « ç » ; « Dinthialma : votre code est 123456.
+  Valable 10 min. Ne le communiquez à personne. ») ; montants « 1 250 000 F » ; nom de tontine ou motif tronqué
+  (« ... ») pour ne jamais déborder. Tout nouveau type en SMS : un modèle dans `TextesSms`, testé avec les
+  valeurs maximales (`TextesSmsTest`).
+- **Production** (`GardeSmsProduction`, profil `docker`) : démarrage refusé si les OTP s'affichent dans les
+  journaux ; `SMS_FOURNISSEUR=SIMULE` signalé en ERROR. Procédure : `Docs/BESOINS_BACKEND.md` §7.12.
 
 ### Familles de messages WhatsApp (`CategorieWhatsapp`)
 
+Second filtre, après l'aiguillage (WhatsApp ne reçoit que les types de `NOTIFICATIONS_WHATSAPP`).
 `WhatsappService` n'envoie que les familles listées dans `openwa.categories` (`OPENWA_CATEGORIES`) ; les
 autres sont ignorées sans erreur. Les notifications in-app ne sont jamais filtrées.
 
@@ -945,8 +1007,8 @@ autres sont ignorées sans erreur. Les notifications in-app ne sont jamais filtr
 | `RAPPEL` | rappel quotidien de 8h (rotative et événementielle), veille et N h avant l'échéance | ❌ |
 
 Tout réactiver : `OPENWA_CATEGORIES=OTP,INVITATION,JACKPOT,COTISATION,RAPPEL`. Tout nouveau message
-WhatsApp passe par une méthode de `WhatsappService` rattachée à une famille (`sendCotisation`,
-`sendRappelEcheance`…), jamais par `send(phone, message)` directement.
+externe passe par une méthode de `MessagerieService` (son `TypeMessage`, son modèle WhatsApp dans
+`WhatsappService`, son modèle SMS dans `TextesSms` s'il peut partir en SMS), jamais par `send(phone, message)`.
 
 **Journaux et délais (B59, R1–R2)** : un envoi WhatsApp ou SMS ne journalise **ni le texte** (il peut porter un code
 OTP) **ni le numéro en clair** (`PhoneUtils.masquer` : `221*******01`) ; en échec, le type d'exception seulement
@@ -960,7 +1022,9 @@ affiche toujours le message complet.
   part. Exception : `sendRappelEcheance` part tout de suite et renvoie son `StatutEnvoi` (sa réservation est déjà
   validée dans sa propre transaction ; l'issue sert à R7).
 - **R6** : chaque essai est écrit dans `envois_messages` (`JournalEnvois`, transaction séparée, n'échoue jamais) :
-  `ENVOYE`, `ECHEC` (type d'exception), `IGNORE` (famille désactivée, ou opération annulée), `SIMULE` (mock). Ni
+  `ENVOYE`, `ECHEC` (type d'exception ou motif du fournisseur), `IGNORE` (famille désactivée, ou opération annulée),
+  `SIMULE` (mock), `DIFFERE` (SMS mis en file pour 6 h), `BLOQUE` (garde-fou SMS, motif dans `erreur`). Un type
+  aiguillé vers `AUCUN` n'écrit rien. Ni
   texte ni numéro : l'utilisateur est retrouvé par son numéro. Console : `GET /v1/admin/envois` (SUPER_ADMIN).
   Purge physique des lignes de plus de 90 jours, chaque nuit à 3h30. `tontine_id` n'est pas encore renseigné.
 - **R7** : un rappel d'échéance WhatsApp en échec (`rappels_envoyes.statut = ECHEC`) est rouvert par la réservation
@@ -1130,6 +1194,8 @@ affiche toujours le message complet.
       commit, journal des envois + console, rappels retentés 3 fois (V053)               ✅
   B29 lot 1 : caisse commune, journal des mouvements, visibilité, reconstitution (V054) ✅
       lots AMENDES / FRAIS_PRET gelés (avec B27 / B28)
+  SMS Orange (P0, numéro OpenWA banni) : fournisseur interchangeable (Orange / LAM / simulé), aiguillage
+      par type, textes GSM-7, heures calmes et file de nuit, 3 SMS / numéro / jour, plafond (V055)   ✅
   B42 lot 3 (règles délai/frais, export, activité)                                    🔲
 ```
 
@@ -1191,7 +1257,9 @@ l'ouverture manuelle et la simulation (`GET /v1/tontines/simulation`).
   des tours EN_COURS de tontines ACTIVE et prévient les membres actifs sans déclaration retenue (refusée = non
   déclarée). « N h avant » remplace la veille s'il n'est pas encore parti. Anti-doublon : `JournalRappels`
   réserve une ligne `rappels_envoyes` **avant** l'envoi (index unique, transaction séparée), par `INSERT … ON CONFLICT DO NOTHING` : un doublon renvoie false sans exception (une exception rendait la transaction « rollback-only » et arrêtait tout le passage de l'échéance, corrigé le 2026-12-19). WhatsApp : pas
-  d'envoi de 21h00 à 8h00, reporté au premier passage autorisé tant que la fenêtre est ouverte ; in-app immédiat.
+  d'envoi de 21h00 à 8h00 ; SMS : pas d'envoi de 22h00 à 6h00 ; reporté au premier passage autorisé tant que la
+  fenêtre est ouverte (sinon abandonné) ; in-app immédiat. Canal du rappel : aiguillage `RAPPEL_ECHEANCE` (SMS
+  par défaut).
 - **Fuseau** : la JVM est fixée sur `Africa/Dakar` (bloc statique de `DinthialmaBackendApplication`) ; `Fuseau`
   dans `common/util`.
 - **Planificateurs et notifications** : une méthode qui appelle `notify()` ne doit **jamais** être

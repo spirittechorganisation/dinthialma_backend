@@ -18,5 +18,17 @@ public enum TypeMessage {
   RETRAIT_REFUSE,
   SOLDE_DEPART,
   /** Message libre ({@code send(phone, message)}), sans modèle. */
-  LIBRE
+  LIBRE;
+
+  /** Famille du message pour le journal des envois ({@code null} pour un message libre). */
+  public CategorieWhatsapp famille() {
+    return switch (this) {
+      case OTP -> CategorieWhatsapp.OTP;
+      case INVITATION_TONTINE -> CategorieWhatsapp.INVITATION;
+      case COTISATION -> CategorieWhatsapp.COTISATION;
+      case RAPPEL_COTISATION, RAPPEL_ECHEANCE, RAPPEL_EVENEMENTIEL -> CategorieWhatsapp.RAPPEL;
+      case LIBRE -> null;
+      default -> CategorieWhatsapp.JACKPOT;
+    };
+  }
 }

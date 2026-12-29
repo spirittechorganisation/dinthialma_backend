@@ -41,7 +41,7 @@ import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.member.repository.TontineMembreSpecifications;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
 import com.africa.dinthialma_backend.notification.dto.NotificationLiens;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.tontine.calendrier.EcheancesTour;
@@ -89,7 +89,7 @@ public class CotisationServiceImpl implements CotisationService {
   private final UserRepository userRepository;
   private final UserRoleAssignmentRepository roleAssignmentRepository;
   private final AuditService auditService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final NotificationService notificationService;
   private final CycleService cycleService;
   private final RemiseService remiseService;
@@ -155,7 +155,7 @@ public class CotisationServiceImpl implements CotisationService {
 
     // Notif membre — confirmation de soumission
     try {
-      whatsappService.sendCotisation(
+      messagerie.sendCotisation(
           caller.getPhone(),
           "📝 *Dinthialma* – Votre cotisation de "
               + montantStr
@@ -197,7 +197,7 @@ public class CotisationServiceImpl implements CotisationService {
     try {
       String adminPhone = tontine.getCreePar().getPhone();
       String membreNom = caller.getFirstName() + " " + caller.getLastName();
-      whatsappService.sendCotisation(
+      messagerie.sendCotisation(
           adminPhone,
           "💰 *Dinthialma* – "
               + membreNom
@@ -326,14 +326,14 @@ public class CotisationServiceImpl implements CotisationService {
                       + numCycle
                       + ")"
                       + " a été enregistrée et validée.";
-      whatsappService.sendCotisation(membrePhone, membreMsg);
+      messagerie.sendCotisation(membrePhone, membreMsg);
     } catch (Exception e) {
       log.warn("Notif WA membre (admin-record) non envoyée : {}", e.getMessage());
     }
 
     // Notif admin — confirmation de l'enregistrement
     try {
-      whatsappService.sendCotisation(
+      messagerie.sendCotisation(
           tontine.getCreePar().getPhone(),
           "✅ *Dinthialma* – Vous avez enregistré la cotisation de "
               + montantStr
@@ -450,14 +450,14 @@ public class CotisationServiceImpl implements CotisationService {
                   + numCycle
                   + ")"
                   + " a été validée.";
-      whatsappService.sendCotisation(memberPhone, msg);
+      messagerie.sendCotisation(memberPhone, msg);
     } catch (Exception e) {
       log.warn("Notif WA membre (validation) non envoyée : {}", e.getMessage());
     }
 
     // Notif admin — confirmation de validation
     try {
-      whatsappService.sendCotisation(
+      messagerie.sendCotisation(
           saved.getTontine().getCreePar().getPhone(),
           "✅ *Dinthialma* – Vous avez validé la cotisation de "
               + montantStr
@@ -553,7 +553,7 @@ public class CotisationServiceImpl implements CotisationService {
 
     // WhatsApp membre (non bloquant ; un pré-inscrit n'a pas forcément l'application)
     try {
-      whatsappService.sendCotisation(
+      messagerie.sendCotisation(
           saved.getMembre().getUser().getPhone(),
           "❌ *Dinthialma* – Votre cotisation de "
               + montantStr

@@ -25,7 +25,7 @@ import com.africa.dinthialma_backend.common.constants.Constants;
 import com.africa.dinthialma_backend.common.exception.BadRequestException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -48,7 +48,7 @@ class PasswordResetServiceImplTest {
   @Mock private UserRepository userRepository;
   @Mock private KeycloakAuthService keycloakAuthService;
   @Mock private UserSessionService userSessionService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private OtpGardeService otpGarde;
   @InjectMocks private PasswordResetServiceImpl service;
 
@@ -75,7 +75,7 @@ class PasswordResetServiceImplTest {
   void envoiNumeroInconnu() throws Exception {
     when(userRepository.existsByPhone(TEL)).thenReturn(false);
     service.sendForgotPasswordOtp(avecTelephone(new SendOtpRequest()));
-    verifyNoInteractions(otpRepository, whatsappService);
+    verifyNoInteractions(otpRepository, messagerie);
   }
 
   @Test
@@ -96,7 +96,7 @@ class PasswordResetServiceImplTest {
     assertThat(nouveau.getPurpose()).isEqualTo(P);
     assertThat(nouveau.getCode()).matches("\\d{6}");
     assertThat(nouveau.getExpiresAt()).isAfter(LocalDateTime.now());
-    verify(whatsappService).sendOtp(TEL, nouveau.getCode());
+    verify(messagerie).sendOtp(TEL, nouveau.getCode());
   }
 
   @Test

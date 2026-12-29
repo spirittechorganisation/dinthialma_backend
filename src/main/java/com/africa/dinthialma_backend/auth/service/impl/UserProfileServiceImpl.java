@@ -21,7 +21,7 @@ import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.util.OtpUtils;
 import com.africa.dinthialma_backend.common.util.PhoneUtils;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +54,7 @@ public class UserProfileServiceImpl implements UserProfileService {
   private final UserMapper userMapper;
   private final PhoneChangeRequestRepository phoneChangeRequestRepository;
   private final UserSessionService userSessionService;
-  private final WhatsappService whatsappService;
+  private final MessagerieService messagerie;
   private final Keycloak keycloakAdminClient;
   private final KeycloakProperties keycloakProperties;
   private final OtpGardeService otpGarde;
@@ -136,7 +136,7 @@ public class UserProfileServiceImpl implements UserProfileService {
             .build();
 
     phoneChangeRequestRepository.save(changeReq);
-    whatsappService.sendOtp(newPhone, otp);
+    messagerie.sendOtp(newPhone, otp);
 
     log.info(
         "[Profile] OTP changement numéro envoyé – userId={} → {}",

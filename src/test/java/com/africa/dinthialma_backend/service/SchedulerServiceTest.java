@@ -22,8 +22,8 @@ import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.SchedulerService;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import com.africa.dinthialma_backend.tontine.codeList.CycleStatut;
@@ -52,7 +52,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @DisplayName("SchedulerService")
 class SchedulerServiceTest {
 
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private CycleTontineRepository cycleRepository;
   @Mock private CotisationRepository cotisationRepository;
   @Mock private CycleGagnantRepository gagnantRepository;
@@ -89,7 +89,7 @@ class SchedulerServiceTest {
 
       scheduler.rappelCotisationsEnAttente();
 
-      verify(whatsappService)
+      verify(messagerie)
           .sendContributionReminder(m.getUser().getPhone(), tontine.getNom(), "1000 FCFA");
       verify(notificationService)
           .notify(
@@ -130,16 +130,16 @@ class SchedulerServiceTest {
 
       scheduler.rappelCotisationsEnAttente();
 
-      verify(whatsappService)
+      verify(messagerie)
           .sendEvenementielleRappelAttente(
               a.getUser().getPhone(), tontine.getNom(), "Tabaski", 7L, "1000 FCFA");
-      verify(whatsappService)
+      verify(messagerie)
           .sendEvenementielleUrgent(
               a.getUser().getPhone(), tontine.getNom(), "Tabaski", 7L, "3000 FCFA");
-      verify(whatsappService)
+      verify(messagerie)
           .sendEvenementielleUrgent(
               b.getUser().getPhone(), tontine.getNom(), "Tabaski", 7L, "3000 FCFA");
-      verify(whatsappService, never())
+      verify(messagerie, never())
           .sendEvenementielleRappelPeriode(any(), any(), any(), anyLong(), any());
       verify(notificationService, times(3))
           .notify(
@@ -172,14 +172,13 @@ class SchedulerServiceTest {
 
       scheduler.rappelCotisationsEnAttente();
 
-      verify(whatsappService)
+      verify(messagerie)
           .sendEvenementielleRappelPeriode(
               enRetard.getUser().getPhone(), tontine.getNom(), tontine.getNom(), 10L, "0 FCFA");
-      verify(whatsappService, never())
+      verify(messagerie, never())
           .sendEvenementielleRappelPeriode(
               eq(aJour.getUser().getPhone()), any(), any(), anyLong(), any());
-      verify(whatsappService, never())
-          .sendEvenementielleUrgent(any(), any(), any(), anyLong(), any());
+      verify(messagerie, never()).sendEvenementielleUrgent(any(), any(), any(), anyLong(), any());
     }
 
     @Test
@@ -196,10 +195,9 @@ class SchedulerServiceTest {
       evenementielle(7L);
       scheduler.rappelCotisationsEnAttente();
 
-      verify(whatsappService, never())
+      verify(messagerie, never())
           .sendEvenementielleRappelPeriode(any(), any(), any(), anyLong(), any());
-      verify(whatsappService, never())
-          .sendEvenementielleUrgent(any(), any(), any(), anyLong(), any());
+      verify(messagerie, never()).sendEvenementielleUrgent(any(), any(), any(), anyLong(), any());
       verify(cotisationRepository, never())
           .existsActiveByCycleAndMembre(cycle.getId(), solde.getId());
     }
@@ -211,7 +209,7 @@ class SchedulerServiceTest {
       scheduler.rappelCotisationsEnAttente();
       evenementielle(-1L);
       scheduler.rappelCotisationsEnAttente();
-      verifyNoInteractions(whatsappService, notificationService);
+      verifyNoInteractions(messagerie, notificationService);
     }
   }
 
@@ -233,8 +231,7 @@ class SchedulerServiceTest {
     scheduler.rappelCotisationsEnAttente();
     scheduler.rappelsCyclesProches();
 
-    verifyNoInteractions(
-        whatsappService, notificationService, cotisationRepository, membreRepository);
+    verifyNoInteractions(messagerie, notificationService, cotisationRepository, membreRepository);
   }
 
   @Test
@@ -341,7 +338,7 @@ class SchedulerServiceTest {
       TontineMembre b = Fixtures.membre(tontine, Fixtures.user("B"), 2);
       TontineMembre c = Fixtures.membre(tontine, Fixtures.user("C"), 3);
       doThrow(new RuntimeException("KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendJackpotNotification(eq(c.getUser().getPhone()), any(), any());
 
       assertThatCode(
@@ -358,9 +355,9 @@ class SchedulerServiceTest {
                           CycleGagnant.builder().cycle(cycle).membre(c).build())))
           .doesNotThrowAnyException();
 
-      verify(whatsappService)
+      verify(messagerie)
           .sendJackpotNotification(a.getUser().getPhone(), tontine.getNom(), "4500 FCFA");
-      verify(whatsappService)
+      verify(messagerie)
           .sendJackpotNotification(b.getUser().getPhone(), tontine.getNom(), "5000 FCFA");
     }
 
@@ -368,7 +365,7 @@ class SchedulerServiceTest {
     @DisplayName("liste vide : rien n'est envoyé")
     void vide() {
       scheduler.annoncerGagnants(Fixtures.cycle(tontine, 1, CycleStatut.TERMINE), List.of());
-      verifyNoInteractions(whatsappService);
+      verifyNoInteractions(messagerie);
     }
   }
 }

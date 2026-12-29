@@ -34,7 +34,7 @@ import com.africa.dinthialma_backend.common.exception.CustomException;
 import com.africa.dinthialma_backend.common.exception.ErrorCode;
 import com.africa.dinthialma_backend.common.exception.NotFoundException;
 import com.africa.dinthialma_backend.common.exception.UnAuthorizedException;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.support.Fixtures;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -66,7 +66,7 @@ class PinServiceImplTest {
   @Mock private OtpVerificationRepository otpRepository;
   @Mock private UserSessionService userSessionService;
   @Mock private KeycloakAuthService keycloakAuthService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private OtpGardeService otpGarde;
   @Mock private UserRoleAssignmentRepository roleRepository;
   @Spy private UserMapper userMapper = Mappers.getMapper(UserMapper.class);
@@ -296,7 +296,7 @@ class PinServiceImplTest {
     void envoi() throws Exception {
       when(userRepository.existsByPhone(TEL)).thenReturn(false);
       service.sendResetPinOtp("+" + TEL);
-      verifyNoInteractions(otpRepository, whatsappService);
+      verifyNoInteractions(otpRepository, messagerie);
 
       OtpVerification ancien = otp("111111", LocalDateTime.now().plusMinutes(5));
       when(userRepository.existsByPhone(TEL)).thenReturn(true);
@@ -309,7 +309,7 @@ class PinServiceImplTest {
       verify(otpRepository, times(2)).save(captor.capture());
       OtpVerification nouveau = captor.getAllValues().get(1);
       assertThat(nouveau.getPurpose()).isEqualTo(P);
-      verify(whatsappService).sendOtp(TEL, nouveau.getCode());
+      verify(messagerie).sendOtp(TEL, nouveau.getCode());
     }
 
     @Test

@@ -49,7 +49,7 @@ import com.africa.dinthialma_backend.member.codeList.MembreStatut;
 import com.africa.dinthialma_backend.member.entity.TontineMembre;
 import com.africa.dinthialma_backend.member.repository.TontineMembreRepository;
 import com.africa.dinthialma_backend.notification.codeList.NotificationType;
-import com.africa.dinthialma_backend.notification.service.WhatsappService;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
 import com.africa.dinthialma_backend.notification.service.interfaces.NotificationService;
 import com.africa.dinthialma_backend.paiement.codeList.MoyenPaiement;
 import com.africa.dinthialma_backend.support.Fixtures;
@@ -102,7 +102,7 @@ class CotisationServiceImplTest {
   @Mock private UserRepository userRepository;
   @Mock private UserRoleAssignmentRepository roleRepository;
   @Mock private AuditService auditService;
-  @Mock private WhatsappService whatsappService;
+  @Mock private MessagerieService messagerie;
   @Mock private NotificationService notificationService;
   @Mock private CycleService cycleService;
   @Mock private RemiseService remiseService;
@@ -198,7 +198,7 @@ class CotisationServiceImplTest {
         "EN_ATTENTE, saisie par le membre, membre + gestionnaire notifiés, WhatsApp non bloquant")
     void succes() throws Exception {
       doThrow(new RuntimeException("WhatsApp KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendCotisation(anyString(), anyString());
 
       CotisationResponse r =
@@ -224,7 +224,7 @@ class CotisationServiceImplTest {
               anyString(),
               eq(tontine.getId()),
               any());
-      verify(whatsappService, times(2)).sendCotisation(anyString(), anyString());
+      verify(messagerie, times(2)).sendCotisation(anyString(), anyString());
       verify(auditService).logCreate(eq(awa), eq("cotisations"), any());
     }
 
@@ -328,8 +328,8 @@ class CotisationServiceImplTest {
               anyString(),
               eq(tontine.getId()),
               any());
-      verify(whatsappService).sendCotisation(eq(awa.getPhone()), contains("Référence : OM-42"));
-      verify(whatsappService).sendCotisation(eq(gestionnaire.getPhone()), anyString());
+      verify(messagerie).sendCotisation(eq(awa.getPhone()), contains("Référence : OM-42"));
+      verify(messagerie).sendCotisation(eq(gestionnaire.getPhone()), anyString());
       // B32 : la saisie directement VALIDE peut compléter le tour (TOUS_PAYES)
       verify(cycleService)
           .remettreSiTousPayes(eq(gestionnaire.getKeycloakId()), eq(tontine.getId()), any());
@@ -341,14 +341,14 @@ class CotisationServiceImplTest {
     void preInscrit() throws Exception {
       awa.setAccountStatus(AccountStatus.PRE_ENROLLED);
       doThrow(new RuntimeException("KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendCotisation(eq(gestionnaire.getPhone()), anyString());
 
       service.adminRecordCotisation(
           gestionnaire.getKeycloakId(), tontine.getId(), saisie("1000", null));
 
       verify(notificationService, never()).notify(any(), any(), any(), any(), any(), any());
-      verify(whatsappService).sendCotisation(eq(awa.getPhone()), contains("Inscrivez-vous"));
+      verify(messagerie).sendCotisation(eq(awa.getPhone()), contains("Inscrivez-vous"));
     }
 
     @Test
@@ -379,7 +379,7 @@ class CotisationServiceImplTest {
       service.adminRecordCotisation(
           gestionnaire.getKeycloakId(), tontine.getId(), saisie("1000", " "));
       ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
-      verify(whatsappService).sendCotisation(eq(awa.getPhone()), msg.capture());
+      verify(messagerie).sendCotisation(eq(awa.getPhone()), msg.capture());
       assertThat(msg.getValue()).doesNotContain("Référence");
     }
 
@@ -439,7 +439,7 @@ class CotisationServiceImplTest {
       Cotisation c = existante(CotisationStatut.EN_ATTENTE);
       c.setReferenceTransaction("REF-9");
       doThrow(new RuntimeException("KO"))
-          .when(whatsappService)
+          .when(messagerie)
           .sendCotisation(eq(gestionnaire.getPhone()), anyString());
 
       CotisationResponse r =
@@ -458,7 +458,7 @@ class CotisationServiceImplTest {
               anyString(),
               eq(tontine.getId()),
               any());
-      verify(whatsappService).sendCotisation(eq(awa.getPhone()), contains("Référence : REF-9"));
+      verify(messagerie).sendCotisation(eq(awa.getPhone()), contains("Référence : REF-9"));
       // B32 : chaque validation vérifie si le jackpot peut être remis (TOUS_PAYES)
       verify(cycleService)
           .remettreSiTousPayes(gestionnaire.getKeycloakId(), tontine.getId(), c.getCycle().getId());
@@ -470,7 +470,7 @@ class CotisationServiceImplTest {
       Cotisation c = existante(CotisationStatut.EN_ATTENTE);
       service.validateCotisation(gestionnaire.getKeycloakId(), tontine.getId(), c.getId());
       ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
-      verify(whatsappService).sendCotisation(eq(awa.getPhone()), msg.capture());
+      verify(messagerie).sendCotisation(eq(awa.getPhone()), msg.capture());
       assertThat(msg.getValue()).doesNotContain("Référence");
     }
 
@@ -480,9 +480,7 @@ class CotisationServiceImplTest {
       Cotisation c = existante(CotisationStatut.EN_ATTENTE);
       RefuseCotisationRequest req = new RefuseCotisationRequest();
       req.setMotif("  Référence introuvable ");
-      doThrow(new RuntimeException("KO"))
-          .when(whatsappService)
-          .sendCotisation(anyString(), anyString());
+      doThrow(new RuntimeException("KO")).when(messagerie).sendCotisation(anyString(), anyString());
 
       CotisationResponse r =
           service.refuseCotisation(gestionnaire.getKeycloakId(), tontine.getId(), c.getId(), req);
@@ -1126,8 +1124,7 @@ class CotisationServiceImplTest {
       assertThat(r.getEcheanceAt()).isNotNull();
       verify(cotisationRepository).existsActiveByEcheanceAndMembre(enCours.getId(), membre.getId());
       verify(cotisationRepository, never()).existsActiveByCycleAndMembre(any(), any());
-      verify(whatsappService, times(2))
-          .sendCotisation(anyString(), contains("tour 1, échéance 2/3"));
+      verify(messagerie, times(2)).sendCotisation(anyString(), contains("tour 1, échéance 2/3"));
     }
 
     @Test

@@ -4,7 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.africa.dinthialma_backend.common.util.Fuseau;
 import com.africa.dinthialma_backend.notification.codeList.CategorieWhatsapp;
+import com.africa.dinthialma_backend.notification.codeList.TypeMessage;
+import com.africa.dinthialma_backend.notification.entity.SmsDiffere;
+import com.africa.dinthialma_backend.notification.repository.SmsDiffereRepository;
+import com.africa.dinthialma_backend.notification.service.AiguillageMessages;
+import com.africa.dinthialma_backend.notification.service.MessagerieService;
+import com.africa.dinthialma_backend.notification.service.QuotasSms;
 import com.africa.dinthialma_backend.notification.service.RappelsEcheanceService;
+import com.africa.dinthialma_backend.notification.service.SmsDifferesService;
 import com.africa.dinthialma_backend.notification.service.WhatsappService;
 import com.africa.dinthialma_backend.notification.service.interfaces.EnvoiMessageService;
 import com.africa.dinthialma_backend.support.AbstractIntegrationTest;
@@ -13,6 +20,7 @@ import com.africa.dinthialma_backend.support.TestDataFactory;
 import com.africa.dinthialma_backend.support.TestDataFactory.TontineEnCours;
 import com.africa.dinthialma_backend.support.TestDataFactory.Utilisateur;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.EnumSet;
@@ -34,6 +42,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 class EnvoisMessagesIT extends AbstractIntegrationTest {
 
   @Autowired private WhatsappService whatsapp;
+  @Autowired private AiguillageMessages aiguillage;
+  @Autowired private MessagerieService messagerie;
+  @Autowired private QuotasSms quotas;
+  @Autowired private SmsDiffereRepository differes;
+  @Autowired private SmsDifferesService fileDeNuit;
   @Autowired private RappelsEcheanceService rappels;
   @Autowired private EnvoiMessageService envois;
   @Autowired private PlatformTransactionManager transactionManager;
@@ -139,7 +152,10 @@ class EnvoisMessagesIT extends AbstractIntegrationTest {
     LocalDateTime veille = echeance(t).toLocalDate().minusDays(1).atTime(18, 5);
     Object mock = ReflectionTestUtils.getField(whatsapp, "mock");
     Object categories = ReflectionTestUtils.getField(whatsapp, "categories");
+    Object parSms = ReflectionTestUtils.getField(aiguillage, "sms");
+    Object parWhatsapp = ReflectionTestUtils.getField(aiguillage, "whatsapp");
     try {
+      rappelsParWhatsapp();
       ReflectionTestUtils.setField(whatsapp, "mock", false); // api-url des tests : port 1, fermé
       ReflectionTestUtils.setField(whatsapp, "categories", EnumSet.allOf(CategorieWhatsapp.class));
 
@@ -149,6 +165,8 @@ class EnvoisMessagesIT extends AbstractIntegrationTest {
     } finally {
       ReflectionTestUtils.setField(whatsapp, "mock", mock);
       ReflectionTestUtils.setField(whatsapp, "categories", categories);
+      ReflectionTestUtils.setField(aiguillage, "sms", parSms);
+      ReflectionTestUtils.setField(aiguillage, "whatsapp", parWhatsapp);
     }
 
     Map<String, Object> rappel =
@@ -174,7 +192,10 @@ class EnvoisMessagesIT extends AbstractIntegrationTest {
     LocalDateTime veille = echeance(t).toLocalDate().minusDays(1).atTime(18, 5);
     Object mock = ReflectionTestUtils.getField(whatsapp, "mock");
     Object categories = ReflectionTestUtils.getField(whatsapp, "categories");
+    Object parSms = ReflectionTestUtils.getField(aiguillage, "sms");
+    Object parWhatsapp = ReflectionTestUtils.getField(aiguillage, "whatsapp");
     try {
+      rappelsParWhatsapp();
       ReflectionTestUtils.setField(whatsapp, "categories", EnumSet.allOf(CategorieWhatsapp.class));
       ReflectionTestUtils.setField(whatsapp, "mock", false);
       rappels.traiter(veille);
@@ -184,6 +205,8 @@ class EnvoisMessagesIT extends AbstractIntegrationTest {
     } finally {
       ReflectionTestUtils.setField(whatsapp, "mock", mock);
       ReflectionTestUtils.setField(whatsapp, "categories", categories);
+      ReflectionTestUtils.setField(aiguillage, "sms", parSms);
+      ReflectionTestUtils.setField(aiguillage, "whatsapp", parWhatsapp);
     }
 
     Map<String, Object> rappel =
@@ -194,6 +217,74 @@ class EnvoisMessagesIT extends AbstractIntegrationTest {
     assertThat(rappel).containsEntry("statut", "ENVOYE").containsEntry("tentatives", 2);
     assertThat(compter(t.membre().userId(), "RAPPEL_ECHEANCE", "ECHEC")).isEqualTo(1);
     assertThat(compter(t.membre().userId(), "RAPPEL_ECHEANCE", "SIMULE")).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName(
+      "SMS : OTP aiguillé en SMS (fournisseur simulé), journalisé canal SMS ; jamais en WhatsApp")
+  void otpEnSms() {
+    Utilisateur u = donnees.inscrire("Sms");
+    messagerie.sendOtp(u.phoneNormalise(), "123456");
+    Integer sms =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM dinthialma.envois_messages WHERE user_id = ? AND canal = 'SMS'"
+                + " AND type = 'OTP' AND statut = 'SIMULE'",
+            Integer.class,
+            UUID.fromString(u.userId()));
+    assertThat(sms).isEqualTo(1);
+    Integer whatsappOtp =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM dinthialma.envois_messages WHERE user_id = ?"
+                + " AND canal = 'WHATSAPP'",
+            Integer.class,
+            UUID.fromString(u.userId()));
+    assertThat(whatsappOtp).isZero();
+  }
+
+  @Test
+  @DisplayName(
+      "SMS : compteur quotidien atomique en base (V055), limite atteinte puis place rendue")
+  void quotasEnBase() {
+    LocalDate jour = Fuseau.maintenant().toLocalDate();
+    String cle = "TEST:" + UUID.randomUUID();
+    assertThat(quotas.reserver(jour, cle, 2)).isTrue();
+    assertThat(quotas.reserver(jour, cle, 2)).isTrue();
+    assertThat(quotas.reserver(jour, cle, 2)).isFalse();
+    quotas.liberer(jour, cle);
+    assertThat(quotas.reserver(jour, cle, 2)).isTrue();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT nombre FROM dinthialma.sms_quotas WHERE jour = ? AND cle = ?",
+                Integer.class,
+                jour,
+                cle))
+        .isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("SMS de nuit : sorti de la file à l'heure venue, envoyé une fois, ligne supprimée")
+  void fileDeNuit() {
+    Utilisateur u = donnees.inscrire("Nuit");
+    SmsDiffere sms =
+        differes.save(
+            SmsDiffere.builder()
+                .telephone(u.phoneNormalise())
+                .type(TypeMessage.JACKPOT)
+                .texte("Dinthialma : test")
+                .envoyerApres(Fuseau.maintenant().minusMinutes(1))
+                .build());
+
+    fileDeNuit.envoyer(); // ou le passage planifié, s'il est tombé avant
+    assertThat(differes.findById(sms.getId())).isEmpty();
+    assertThat(compter(u.userId(), "JACKPOT", "SIMULE")).isEqualTo(1);
+    fileDeNuit.envoyer();
+    assertThat(compter(u.userId(), "JACKPOT", "SIMULE")).isEqualTo(1);
+  }
+
+  /** Rappels d'échéance aiguillés vers WhatsApp (par défaut : SMS), le temps du test. */
+  private void rappelsParWhatsapp() {
+    ReflectionTestUtils.setField(aiguillage, "sms", EnumSet.of(TypeMessage.OTP));
+    ReflectionTestUtils.setField(aiguillage, "whatsapp", EnumSet.of(TypeMessage.RAPPEL_ECHEANCE));
   }
 
   private LocalDateTime echeance(TontineEnCours t) {
